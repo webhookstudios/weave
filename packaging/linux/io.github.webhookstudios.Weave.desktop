@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Weave
+GenericName=PDF Workbench
+Comment=Read, edit, OCR, organize, sign, and check accessibility of PDF documents
+Exec=weave %F
+Icon=io.github.webhookstudios.Weave
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupNotify=true
+StartupWMClass=io.github.webhookstudios.Weave
+Keywords=PDF;OCR;Sign;Edit;Merge;Accessibility;

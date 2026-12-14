@@ -1,0 +1,18 @@
+[package]
+name = "weave-a11y"
+description = "Accessibility: the Accessibility Checker (32 rules), its report and fixes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+weave-cos = { workspace = true }
+weave-model = { workspace = true }
+weave-content = { workspace = true }
+weave-fonts = { workspace = true }
+thiserror.workspace = true

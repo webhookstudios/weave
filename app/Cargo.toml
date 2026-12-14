@@ -1,0 +1,50 @@
+[package]
+name = "weave"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Read, edit, convert, OCR, organize, and sign PDFs for Windows, Mac, and Linux"
+
+[dependencies]
+sedge-kit.workspace = true
+weave-engine.workspace = true
+weave-render.workspace = true
+weave-cos.workspace = true
+weave-edit.workspace = true
+weave-annot.workspace = true
+weave-forms.workspace = true
+weave-organize.workspace = true
+weave-ocr.workspace = true
+weave-sign.workspace = true
+weave-redact.workspace = true
+weave-audit.workspace = true
+weave-preflight.workspace = true
+weave-compare.workspace = true
+weave-export.workspace = true
+weave-create.workspace = true
+weave-measure.workspace = true
+weave-a11y.workspace = true
+weave-optimize.workspace = true
+weave-print.workspace = true
+weave-xfdf.workspace = true
+weave-model.workspace = true
+weave-fonts.workspace = true
+craft-print.workspace = true
+egui.workspace = true
+eframe.workspace = true
+egui-phosphor.workspace = true
+winit.workspace = true
+rfd.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
+ureq.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true

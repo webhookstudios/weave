@@ -1,0 +1,130 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app", "tools/render-icon"]
+exclude = ["vendor"]
+default-members = ["crates/sedge-kit", "crates/engine", "app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/webhookstudios/weave"
+
+[workspace.dependencies]
+# Shared Sedge UI stack
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+egui-phosphor = "0.15"
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland-csd-adwaita"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+dirs = "7"
+resvg = "0.45"
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
+base64 = "0.23"
+
+# Shared document & codec libraries
+craft-markdown = { version = "0.1.0", git = "https://github.com/webhookstudios/craft-libs", rev = "fbb3f47f7ae712192586984af11ca8f6c0f64d33" }
+craft-print = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-cms = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-zip = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-docpath = { version = "0.1.0", git = "https://github.com/webhookstudios/craft-libs", rev = "e2dc681a3" }
+craft-pdf = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0", features = ["cos", "crypt", "filters", "fonts"] }
+craft-rtf = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
+craft-mime = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
+craft-csv = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-xml = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "1546550b0d4b79b8156a1fefaac8b3b317a4aee0" }
+craft-image-codecs = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "a7c6c9d61c6b36f4aec55b044f257340083fd571" }
+craft-tiff = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-jpeg = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-docx = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
+craft-wordmodel = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
+craft-pptx = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "010702ee9b030844c852939095b1da0d0656a890" }
+
+# Internal crates
+sedge-kit = { path = "crates/sedge-kit", version = "1.0.0" }
+weave-geom = { path = "crates/geom", version = "1.0.0" }
+weave-filters = { path = "crates/filters", version = "1.0.0" }
+weave-cos = { path = "crates/cos", version = "1.0.0" }
+weave-crypt = { path = "crates/crypt", version = "1.0.0" }
+weave-organize = { path = "crates/organize", version = "1.0.0" }
+weave-measure = { path = "crates/measure", version = "1.0.0" }
+weave-annot = { path = "crates/annot", version = "1.0.0" }
+weave-audit = { path = "crates/audit", version = "1.0.0" }
+weave-fonts = { path = "crates/fonts", version = "1.0.0" }
+weave-model = { path = "crates/model", version = "1.0.0" }
+weave-content = { path = "crates/content", version = "1.0.0" }
+weave-redact = { path = "crates/redact", version = "1.0.0" }
+weave-print = { path = "crates/print", version = "1.0.0" }
+weave-xfdf = { path = "crates/xfdf", version = "1.0.0" }
+weave-sign = { path = "crates/sign", version = "1.0.0" }
+weave-optimize = { path = "crates/optimize", version = "1.0.0" }
+weave-oracle = { path = "crates/oracle", version = "1.0.0" }
+weave-a11y = { path = "crates/a11y", version = "1.0.0" }
+weave-testkit = { path = "crates/testkit", version = "1.0.0" }
+weave-ocr = { path = "crates/ocr", version = "1.0.0" }
+weave-js = { path = "crates/js", version = "1.0.0" }
+weave-compare = { path = "crates/compare", version = "1.0.0" }
+weave-preflight = { path = "crates/preflight", version = "1.0.0" }
+weave-export = { path = "crates/export", version = "1.0.0" }
+weave-edit = { path = "crates/edit", version = "1.0.0" }
+weave-create = { path = "crates/create", version = "1.0.0" }
+weave-forms = { path = "crates/forms", version = "1.0.0" }
+weave-xfa = { path = "crates/xfa", version = "1.0.0" }
+weave-render = { path = "crates/render", version = "1.0.0" }
+weave-engine = { path = "crates/engine", version = "1.0.0" }
+
+# PDF & codecs
+hayro = "0.7.1"
+hayro-syntax = "0.7.2"
+lopdf = "0.45"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+weezl = "0.2"
+hayro-ccitt = "0.3"
+
+# Foundation
+thiserror = "2"
+zeroize = "1"
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf-dfa"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+log = "0.4"
+kurbo = "0.13"
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+
+# Testing
+proptest = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[patch.crates-io]
+hayro-interpret = { git = "https://github.com/webhookstudios/craft-libs", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0" }
+hayro = { git = "https://github.com/webhookstudios/craft-libs", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0" }
+hayro-syntax = { git = "https://github.com/webhookstudios/craft-libs", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0" }
+hayro-cmap = { git = "https://github.com/webhookstudios/craft-libs", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0" }
+hayro-postscript = { git = "https://github.com/webhookstudios/craft-libs", rev = "e7873217287876f76a045550369c90a541693c33" }
+hayro-jbig2 = { git = "https://github.com/webhookstudios/craft-libs", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0" }
+lopdf = { path = "vendor/lopdf" }
+vello_common = { path = "vendor/vello_common" }
+vello_cpu = { path = "vendor/vello_cpu" }

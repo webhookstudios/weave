@@ -1,0 +1,20 @@
+[package]
+name = "weave-measure"
+description = "Calibrated 2D PDF measurements, viewports and snapping"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+weave-cos = { workspace = true }
+weave-model = { workspace = true }
+weave-content = { workspace = true }
+weave-annot = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+weave-testkit = { workspace = true }

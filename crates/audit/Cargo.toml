@@ -1,0 +1,20 @@
+[package]
+name = "weave-audit"
+description = "Verification tooling: audit documents for faux redactions (opaque covers over extractable text)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+weave-cos = { workspace = true }
+weave-content = { workspace = true }
+weave-edit = { workspace = true }
+weave-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

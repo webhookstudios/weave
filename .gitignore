@@ -1,0 +1,6 @@
+/target
+/dist
+*~
+.DS_Store
+/assets/models
+/craft-fonts
