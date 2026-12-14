@@ -4,6 +4,8 @@
 
 mod a11y_ui;
 mod app;
+mod assistant;
+mod assistant_tools;
 mod backstage;
 mod canvas;
 mod check;

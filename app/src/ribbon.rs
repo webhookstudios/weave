@@ -47,7 +47,7 @@ fn show_top_bar(app: &mut WeaveApp, ctx: &egui::Context, ui: &mut Ui) {
                 show_quick_access(app, ui, has_doc);
                 ui.separator();
 
-                let right_reserved = 152.0;
+                let right_reserved = 186.0;
                 let tabs_w = (ui.available_width() - right_reserved).max(80.0);
                 ui.allocate_ui_with_layout(
                     Vec2::new(tabs_w, TOP_BAR_H - 8.0),
@@ -62,6 +62,12 @@ fn show_top_bar(app: &mut WeaveApp, ctx: &egui::Context, ui: &mut Ui) {
                         app.backstage_section = BackstageSection::Shortcuts;
                     }
                     show_theme_button(app, ctx, ui);
+                    let ai_tip = if app.assistant_open { "Hide AI Assistant" } else { "Show AI Assistant" };
+                    if sedge_kit::icon_button_sized(ui, icons::SPARKLE, ai_tip, 17.0, true, None).clicked() {
+                        app.assistant_open = !app.assistant_open;
+                        app.settings.assistant_open = app.assistant_open;
+                        app.settings.save(&app.paths.config);
+                    }
                     let insp_tip = if app.inspector_open { "Hide Properties" } else { "Show Properties" };
                     if sedge_kit::icon_button_sized(ui, icons::SLIDERS_HORIZONTAL, insp_tip, 17.0, has_doc, Some("Open a PDF first")).clicked() {
                         app.inspector_open = !app.inspector_open;
@@ -469,6 +475,13 @@ fn show_tab_home(app: &mut WeaveApp, ui: &mut Ui) {
             && let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i))
         {
             tab.view_mode = if grid_on { app.settings.default_view } else { ViewMode::OrganizerGrid };
+        }
+    });
+    cluster(app, ui, "Assistant", |app, ui| {
+        if large_btn(ui, &p, icons::SPARKLE, "AI Tools", app.assistant_open, true, "Open Sedge AI Assistant for PDFs") {
+            app.assistant_open = !app.assistant_open;
+            app.settings.assistant_open = app.assistant_open;
+            app.settings.save(&app.paths.config);
         }
     });
 }
@@ -965,6 +978,13 @@ fn show_tab_accessibility(app: &mut WeaveApp, ui: &mut Ui) {
             }
             if small_btn(ui, &p, icons::SHIELD_CHECK, "PDF/A Check", false, has, "Verify or convert to PDF/A archival standard") {
                 app.start_preflight_modal();
+            }
+        });
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::SPARKLE, "AI Fix", app.assistant_open, true, "Ask the AI Assistant to audit & fix accessibility") {
+                app.assistant_open = !app.assistant_open;
+                app.settings.assistant_open = app.assistant_open;
+                app.settings.save(&app.paths.config);
             }
         });
     });

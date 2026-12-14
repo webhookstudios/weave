@@ -117,6 +117,11 @@ pub struct Settings {
     pub saved_signatures: Vec<SavedSignature>,
     pub next_sig_id: u64,
     pub ocr: OcrPrefs,
+    pub assistant_open: bool,
+    pub assistant_provider: String,
+    pub assistant_model: String,
+    pub assistant_address: String,
+    pub assistant_auto: bool,
 }
 
 impl Default for Settings {
@@ -139,6 +144,11 @@ impl Default for Settings {
             saved_signatures: Vec::new(),
             next_sig_id: 1,
             ocr: OcrPrefs::default(),
+            assistant_open: false,
+            assistant_provider: String::new(),
+            assistant_model: String::new(),
+            assistant_address: String::new(),
+            assistant_auto: false,
         }
     }
 }

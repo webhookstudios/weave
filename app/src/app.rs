@@ -13,12 +13,16 @@ impl eframe::App for WeaveApp {
         self.now_secs_ui = ctx.input(|i| i.time);
         self.render_cache.begin_frame();
         self.poll_jobs(&ctx);
+        crate::assistant::tick(self, &ctx);
         handle_shortcuts(self, &ctx);
         handle_dropped_files(self, &ctx);
 
         crate::ribbon::show(self, ui);
         if !self.backstage_open && self.active_doc().is_some() {
             crate::statusbar::show(self, ui);
+        }
+        if self.assistant_open {
+            crate::assistant::show_panel(self, ui);
         }
 
         if self.backstage_open || self.active_doc().is_none() {

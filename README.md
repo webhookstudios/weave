@@ -23,6 +23,9 @@ A cross-platform PDF workbench in the Sedge suite for Windows, macOS, and Linux,
   - 32-rule **Accessibility Checker** with categorized findings, jump-to-page navigation, inline quick fixes, and self-contained HTML report export.
   - **Tags & Reading Order** panel to inspect, edit, reorder, set table summaries/headers, mark artifacts, and edit figure alternate text.
   - PDF/A-2b and PDF/A-3b verification and conversion.
+- **Sedge AI Assistant**:
+  - Docked AI panel supporting Claude, ChatGPT, Gemini, Kimi, local Ollama models, and custom OpenAI-compatible endpoints.
+  - Reads pages, searches text, inspects text blocks, runs accessibility audits, and proposes annotated edits (`add_note`, `highlight_text`, `mark_redaction`, `add_bookmark`, `set_properties`, `fill_field`, `rotate_pages`, `number_pages`, `set_alt_text`, `auto_tag_text`) applied atomically as one Undo step.
 - **Sedge Design Themes**: Light, Dark, and System modes with Linen, Crisp, and Warm schemes, shared accent syncing across Sedge apps (`~/.config/webhookstudios/theme.json`).
 
 ## Building
