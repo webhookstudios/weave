@@ -2,22 +2,22 @@
 
 use egui::{Align, CornerRadius, FontId, Id, Layout, Margin, Popup, RichText, Sense, Stroke, Ui, Vec2};
 use sedge_kit::icons;
-use weave_engine::{Edit, FontFamily, MarkKind, StampKind};
+use weave_engine::{Edit, FontFamily, MarkKind};
 
-use crate::settings::ViewMode;
+use crate::settings::{SidebarTab, ViewMode};
 use crate::state::{
     ActiveTool, BackstageSection, ExportKind, MeasureKind, ModalState, NewFieldKind, RibbonTab, ShapeKind, SplitMode, WeaveApp,
 };
 
 const TOP_BAR_H: f32 = 38.0;
-const RIBBON_TABS_H: f32 = 28.0;
-const RIBBON_BODY_H: f32 = 76.0;
+const RIBBON_TABS_H: f32 = 30.0;
+const RIBBON_BODY_H: f32 = 86.0;
 const CONTEXT_BAR_H: f32 = 34.0;
 
 pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     show_top_bar(app, &ctx, ui);
-    if !app.backstage_open {
+    if !app.backstage_open && app.active_doc().is_some() {
         show_ribbon_tabs(app, ui);
         if !app.ribbon_collapsed {
             show_ribbon_body(app, ui);
@@ -74,7 +74,7 @@ fn show_top_bar(app: &mut WeaveApp, ctx: &egui::Context, ui: &mut Ui) {
                     }
                     let col_icon = if app.ribbon_collapsed { icons::CARET_DOWN } else { icons::CARET_UP };
                     let col_tip = if app.ribbon_collapsed { "Expand ribbon" } else { "Collapse ribbon" };
-                    if sedge_kit::icon_button_sized(ui, col_icon, col_tip, 16.0, !app.backstage_open, Some("Close File view first")).clicked() {
+                    if sedge_kit::icon_button_sized(ui, col_icon, col_tip, 16.0, !app.backstage_open && has_doc, Some("Open a PDF and close File view first")).clicked() {
                         app.ribbon_collapsed = !app.ribbon_collapsed;
                         app.settings.ribbon_collapsed = app.ribbon_collapsed;
                         app.settings.save(&app.paths.config);
@@ -93,8 +93,10 @@ fn show_file_pill(app: &mut WeaveApp, ui: &mut Ui) {
         .corner_radius(CornerRadius::same(7))
         .min_size(Vec2::new(50.0, 26.0));
     if ui.add(btn).on_hover_text("Open, create, save, export, and preferences").clicked() {
-        app.backstage_open = !app.backstage_open;
-        if app.backstage_open && app.tabs.is_empty() {
+        if app.active_doc().is_some() {
+            app.backstage_open = !app.backstage_open;
+        } else {
+            app.backstage_open = true;
             app.backstage_section = BackstageSection::Start;
         }
     }
@@ -307,9 +309,8 @@ fn cluster(app: &mut WeaveApp, ui: &mut Ui, title: &str, body: impl FnOnce(&mut 
         ui.painter().text(text_pos, egui::Align2::CENTER_CENTER, title, FontId::proportional(10.5), p.muted);
         ui.add_space(11.0);
     });
-    let r = ui.cursor();
-    ui.painter().vline(r.left() + 2.0, ui.max_rect().y_range().shrink(6.0), Stroke::new(1.0, p.line));
-    ui.add_space(6.0);
+    let (div_rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 64.0), Sense::hover());
+    ui.painter().vline(div_rect.center().x, div_rect.y_range().shrink(4.0), Stroke::new(1.0, p.line));
 }
 
 fn large_btn(ui: &mut Ui, p: &sedge_kit::Palette, icon: &str, label: &str, active: bool, enabled: bool, tip: &str) -> bool {
@@ -442,6 +443,20 @@ fn show_tab_home(app: &mut WeaveApp, ui: &mut Ui) {
         if large_btn(ui, &p, icons::SCAN, "OCR", false, modify, "Recognize text in scanned pages") {
             app.start_ocr_modal();
         }
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::ARROWS_IN, "Compress", false, has, "Reduce PDF file size") {
+                app.modal = Some(ModalState::Optimize {
+                    target_dpi: 150.0,
+                    drop_metadata: false,
+                    drop_bookmarks: false,
+                    drop_attachments: false,
+                    last_report: None,
+                });
+            }
+            if small_btn(ui, &p, icons::LIST_CHECKS, "All Tools", app.sidebar_open && app.sidebar_tab == SidebarTab::Tools, has, "Open All Tools drawer") {
+                app.open_sidebar(SidebarTab::Tools);
+            }
+        });
     });
     cluster(app, ui, "Review & Edit", |app, ui| {
         tool_btn(app, ui, icons::HIGHLIGHTER, "Highlight", ActiveTool::Highlight, annot, "Highlight selected text");
@@ -449,13 +464,9 @@ fn show_tab_home(app: &mut WeaveApp, ui: &mut Ui) {
         tool_btn(app, ui, icons::TEXT_T, "Type Text", ActiveTool::TypeText, annot, "Type text directly onto a page");
     });
     cluster(app, ui, "Sign & Protect", |app, ui| {
-        let qs_active = matches!(app.tool, ActiveTool::QuickSign(_));
-        if large_btn(ui, &p, icons::SIGNATURE, "QuickSign", qs_active, annot, "Place or manage QuickSign signatures") {
-            if let Some(first) = app.settings.saved_signatures.first() {
-                app.tool = ActiveTool::QuickSign(first.id);
-            } else {
-                app.open_quicksign_manager(false);
-            }
+        let fs_on = app.sidebar_open && app.sidebar_tab == SidebarTab::FillSign;
+        if large_btn(ui, &p, icons::SIGNATURE, "Fill & Sign", fs_on, annot, "Open Fill & Sign (text, checkmarks, date, signature, initials)") {
+            app.open_sidebar(SidebarTab::FillSign);
         }
         ui.vertical(|ui| {
             small_tool_btn(app, ui, icons::EYE_SLASH, "Mark Redact", ActiveTool::RedactMark, modify, "Mark areas to permanently redact");
@@ -717,12 +728,19 @@ fn show_tab_review(app: &mut WeaveApp, ui: &mut Ui) {
     });
     cluster(app, ui, "Stamps & Measure", |app, ui| {
         ui.vertical(|ui| {
-            small_tool_btn(app, ui, icons::STAMP, "Approved", ActiveTool::Stamp(StampKind::Approved), annot, "Place Approved stamp");
+            if small_btn(ui, &p, icons::STAMP, "Stamps…", matches!(app.tool, ActiveTool::Stamp(_)), annot, "Choose from 22 stamps or add a custom stamp") {
+                app.modal = Some(ModalState::StampPalette);
+            }
             small_tool_btn(app, ui, icons::RULER, "Distance", ActiveTool::Measure(MeasureKind::Distance), annot, "Measure distance");
         });
         ui.vertical(|ui| {
             small_tool_btn(app, ui, icons::POLYGON, "Perimeter", ActiveTool::Measure(MeasureKind::Perimeter), annot, "Measure perimeter");
             small_tool_btn(app, ui, icons::BOUNDING_BOX, "Area", ActiveTool::Measure(MeasureKind::Area), annot, "Measure area");
+        });
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::SLIDERS_HORIZONTAL, "Scale / CSV", false, has, "Set drawing scale & export measurements CSV") {
+                app.start_measure_scale_modal();
+            }
         });
     });
     cluster(app, ui, "Review Tools", |app, ui| {
@@ -750,14 +768,22 @@ fn show_tab_forms(app: &mut WeaveApp, ui: &mut Ui) {
     let (has, modify, _, _) = doc_caps(app);
     let can_fill = app.active_doc().is_some_and(|d| d.allows_form_filling());
     let p = app.palette;
-    cluster(app, ui, "Fill Forms", |app, ui| {
+    cluster(app, ui, "Prepare & Fill", |app, ui| {
         tool_btn(app, ui, icons::CURSOR, "Fill / Select", ActiveTool::SelectText, can_fill || has, "Click fields to fill them");
-        let hl = app.active_tab.and_then(|i| app.tabs.get(i)).is_some_and(|t| t.highlight_fields);
-        if large_btn(ui, &p, icons::HIGHLIGHTER, "Highlight", hl, has, "Highlight interactive form fields")
-            && let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i))
-        {
-            tab.highlight_fields = !tab.highlight_fields;
+        if large_btn(ui, &p, icons::SCAN, "Detect", false, modify, "Automatically detect interactive form fields") {
+            app.detect_form_fields_now();
         }
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::LIST, "Field List", app.sidebar_open && app.sidebar_tab == SidebarTab::Forms, has, "Open Prepare a Form field list") {
+                app.open_sidebar(SidebarTab::Forms);
+            }
+            let hl = app.active_tab.and_then(|i| app.tabs.get(i)).is_some_and(|t| t.highlight_fields);
+            if small_btn(ui, &p, icons::HIGHLIGHTER, "Highlight", hl, has, "Highlight interactive form fields")
+                && let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i))
+            {
+                tab.highlight_fields = !tab.highlight_fields;
+            }
+        });
     });
     cluster(app, ui, "Create Form Fields", |app, ui| {
         tool_btn(app, ui, icons::TEXTBOX, "Text Field", ActiveTool::CreateField(NewFieldKind::Text), modify, "Drag to place a text field");
@@ -770,12 +796,16 @@ fn show_tab_forms(app: &mut WeaveApp, ui: &mut Ui) {
             small_tool_btn(app, ui, icons::LIST, "List Box", ActiveTool::CreateField(NewFieldKind::List), modify, "Drag to place a list box");
         });
         ui.vertical(|ui| {
+            small_tool_btn(app, ui, icons::CLOCK, "Date Field", ActiveTool::CreateField(NewFieldKind::Date), modify, "Drag to place a formatted date field");
+            small_tool_btn(app, ui, icons::IMAGE, "Image Field", ActiveTool::CreateField(NewFieldKind::Image), modify, "Drag to place an image button field");
+        });
+        ui.vertical(|ui| {
             small_tool_btn(app, ui, icons::RECTANGLE, "Button", ActiveTool::CreateField(NewFieldKind::Button), modify, "Drag to place a push button");
             small_tool_btn(app, ui, icons::SIGNATURE, "Signature", ActiveTool::CreateField(NewFieldKind::Signature), modify, "Drag to place a signature field");
         });
     });
     cluster(app, ui, "Form Data", |app, ui| {
-        if large_btn(ui, &p, icons::ARROW_COUNTER_CLOCKWISE, "Reset", false, can_fill, "Reset all form fields to defaults")
+        if large_btn(ui, &p, icons::ERASER, "Clear Form", false, can_fill, "Reset all form fields to defaults")
             && let Some(id) = app.active_doc_id()
         {
             app.apply_edit(id, Edit::ResetForm { names: None });
@@ -790,26 +820,27 @@ fn show_tab_forms(app: &mut WeaveApp, ui: &mut Ui) {
                 export_form_data(app);
             }
         });
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::FILE_ARROW_UP, "Import Data", false, modify, "Import form data (XFDF/FDF/XML/CSV)") {
+                app.import_form_data_dialog();
+            }
+        });
     });
 }
 
 fn show_tab_protect(app: &mut WeaveApp, ui: &mut Ui) {
     let (has, modify, annot, _) = doc_caps(app);
     let p = app.palette;
-    cluster(app, ui, "QuickSign", |app, ui| {
-        let qs_on = matches!(app.tool, ActiveTool::QuickSign(_));
-        if large_btn(ui, &p, icons::SIGNATURE, "QuickSign", qs_on, annot, "Place saved signature or initials") {
-            if let Some(s) = app.settings.saved_signatures.first() {
-                app.tool = ActiveTool::QuickSign(s.id);
-            } else {
-                app.open_quicksign_manager(false);
-            }
+    cluster(app, ui, "Fill & Sign", |app, ui| {
+        let fs_on = app.sidebar_open && app.sidebar_tab == SidebarTab::FillSign;
+        if large_btn(ui, &p, icons::SIGNATURE, "Fill & Sign", fs_on, annot, "Add text, marks, dates, signatures, and initials") {
+            app.open_sidebar(SidebarTab::FillSign);
         }
         ui.vertical(|ui| {
             if small_btn(ui, &p, icons::PEN_NIB, "Manage Signs", false, true, "Draw, type, or upload signatures") {
                 app.open_quicksign_manager(false);
             }
-            if small_btn(ui, &p, icons::STAMP, "Bake QuickSign", false, modify, "Flatten QuickSign marks onto page")
+            if small_btn(ui, &p, icons::LOCK, "Lock Marks", false, modify, "Bake Fill & Sign marks onto page")
                 && let Some(id) = app.active_doc_id()
             {
                 app.apply_edit(id, Edit::FlattenFillSign);
@@ -819,9 +850,24 @@ fn show_tab_protect(app: &mut WeaveApp, ui: &mut Ui) {
     cluster(app, ui, "Digital Certificates", |app, ui| {
         tool_btn(app, ui, icons::SHIELD_CHECK, "Sign Cert", ActiveTool::DigitalSignArea, modify, "Drag box to sign with PKCS#12 certificate");
         if large_btn(ui, &p, icons::SEAL_CHECK, "Validate", false, has, "Inspect and validate signatures") {
-            app.sidebar_open = true;
-            app.sidebar_tab = crate::settings::SidebarTab::Signatures;
+            app.open_sidebar(SidebarTab::Signatures);
         }
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::SHIELD_CHECK, "Certify Invis.", false, modify, "Add an invisible certifying PKCS#12 signature") {
+                app.modal = Some(ModalState::DigitalSign {
+                    page: 0,
+                    rect: None,
+                    p12_path: String::new(),
+                    password: String::new(),
+                    reason: "Certification".into(),
+                    location: String::new(),
+                    contact: String::new(),
+                    certify: Some(2),
+                    visible: false,
+                    error: None,
+                });
+            }
+        });
     });
     cluster(app, ui, "Security & Encryption", |app, ui| {
         let can_sec = app.active_doc().is_some_and(|d| d.allows_security_change());
@@ -849,10 +895,24 @@ fn show_tab_protect(app: &mut WeaveApp, ui: &mut Ui) {
             app.apply_redactions_now();
         }
         ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::MAGNIFYING_GLASS, "Find & Redact", false, modify, "Find matching text across pages and mark for redaction") {
+                app.modal = Some(ModalState::FindRedact {
+                    query: String::new(),
+                    case_sensitive: false,
+                    whole_word: false,
+                    match_count: None,
+                    status: None,
+                });
+            }
             if small_btn(ui, &p, icons::DETECTIVE, "Audit Fake", false, has, "Scan for faux redactions hiding text") {
                 app.run_faux_redaction_audit();
             }
-            if small_btn(ui, &p, icons::BROOM, "Sanitize", false, modify, "Remove hidden metadata, scripts, and attachments")
+        });
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::EYE_SLASH, "Remove Hidden", false, modify, "Selectively strip metadata, attachments, comments, hidden text, scripts") {
+                app.start_remove_hidden_modal();
+            }
+            if small_btn(ui, &p, icons::BROOM, "Sanitize", false, modify, "Remove all hidden metadata, scripts, and attachments")
                 && let Some(id) = app.active_doc_id()
             {
                 app.apply_edit(id, Edit::Sanitize);
@@ -899,17 +959,30 @@ fn show_tab_layout(app: &mut WeaveApp, ui: &mut Ui) {
             }
         });
     });
-    cluster(app, ui, "Standards & Print", |app, ui| {
+    cluster(app, ui, "Standards, Print & Automate", |app, ui| {
         let can_print = app.active_doc().is_some_and(|d| d.allows_printing());
         if large_btn(ui, &p, icons::PRINTER, "Print", false, can_print, "Print document") {
             app.start_print_modal();
         }
-        if large_btn(ui, &p, icons::CHECK_CIRCLE, "Preflight", false, has, "Check PDF/A and PDF/UA accessibility") {
+        if large_btn(ui, &p, icons::CHECK_CIRCLE, "Standards", false, has, "PDF/A, PDF/UA, and PDF/X standards & preflight") {
             app.start_preflight_modal();
         }
-        if large_btn(ui, &p, icons::INFO, "Properties", false, has, "Document properties & metadata") {
-            app.modal = Some(ModalState::Properties);
-        }
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::PRINTER, "Print Prod.", false, has, "Convert colours, printer marks, fix hairlines, page boxes") {
+                app.start_print_production_modal();
+            }
+            if small_btn(ui, &p, icons::INFO, "Properties", false, has, "Document properties & metadata") {
+                app.modal = Some(ModalState::Properties);
+            }
+        });
+        ui.vertical(|ui| {
+            if small_btn(ui, &p, icons::LIST_CHECKS, "Guided Actions", false, has, "Run multi-step automated workflows & batch jobs") {
+                app.start_guided_actions_modal();
+            }
+            if small_btn(ui, &p, icons::MAGNIFYING_GLASS, "Search Index", false, has, "Embed full-text index or search across a folder") {
+                app.start_search_index_modal();
+            }
+        });
     });
 }
 

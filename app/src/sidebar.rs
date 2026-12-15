@@ -37,7 +37,19 @@ fn show_rail(app: &mut WeaveApp, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
+                show_rail_ai_button(app, ui);
+                let (sep_r, _) = ui.allocate_exact_size(Vec2::new(RAIL_W - 8.0, 8.0), Sense::hover());
+                ui.painter().line_segment(
+                    [
+                        egui::Pos2::new(sep_r.min.x + 6.0, sep_r.center().y),
+                        egui::Pos2::new(sep_r.max.x - 6.0, sep_r.center().y),
+                    ],
+                    Stroke::new(1.0, p.line),
+                );
                 for (tab, icon, tip) in [
+                    (SidebarTab::Tools, icons::LIST_CHECKS, "All tools & quick workflows"),
+                    (SidebarTab::FillSign, icons::SIGNATURE, "Fill & Sign"),
+                    (SidebarTab::Forms, icons::TEXTBOX, "Prepare a form"),
                     (SidebarTab::Pages, icons::SQUARES_FOUR, "Pages thumbnails"),
                     (SidebarTab::Bookmarks, icons::BOOKMARK_SIMPLE, "Bookmarks outline"),
                     (SidebarTab::Comments, icons::CHAT_TEARDROP_TEXT, "Comments & annotations"),
@@ -72,6 +84,24 @@ fn show_rail(app: &mut WeaveApp, ui: &mut Ui) {
         });
 }
 
+fn show_rail_ai_button(app: &mut WeaveApp, ui: &mut Ui) {
+    let p = app.palette;
+    let active = app.assistant_open;
+    let fill = if active { p.accent_bg } else { egui::Color32::TRANSPARENT };
+    let fg = if active { p.accent_fg } else { p.fg };
+    let tip = if active { "Hide AI Assistant" } else { "AI Assistant" };
+    let btn = egui::Button::new(RichText::new(icons::SPARKLE).size(18.0).color(fg))
+        .fill(fill)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(8))
+        .min_size(Vec2::splat(32.0));
+    if ui.add(btn).on_hover_text(tip).clicked() {
+        app.assistant_open = !app.assistant_open;
+        app.settings.assistant_open = app.assistant_open;
+        app.settings.save(&app.paths.config);
+    }
+}
+
 fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
     let p = app.palette;
     let resp = egui::Panel::left("weave_sidebar_pane")
@@ -85,6 +115,9 @@ fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             let title = match app.sidebar_tab {
+                SidebarTab::Tools => "All Tools",
+                SidebarTab::FillSign => "Fill & Sign",
+                SidebarTab::Forms => "Prepare a Form",
                 SidebarTab::Pages => "Pages",
                 SidebarTab::Bookmarks => "Bookmarks",
                 SidebarTab::Comments => "Comments",
@@ -108,6 +141,9 @@ fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
             ui.separator();
             ui.add_space(4.0);
             egui::ScrollArea::vertical().id_salt("weave_sidebar_scroll").show(ui, |ui| match app.sidebar_tab {
+                SidebarTab::Tools => crate::tools_ui::show_tools_sidebar(app, ui),
+                SidebarTab::FillSign => crate::tools_ui::show_fill_sign_sidebar(app, ui),
+                SidebarTab::Forms => crate::tools_ui::show_forms_sidebar(app, ui),
                 SidebarTab::Pages => show_pages_panel(app, ui),
                 SidebarTab::Bookmarks => show_bookmarks_panel(app, ui),
                 SidebarTab::Comments => show_comments_panel(app, ui),
@@ -677,6 +713,9 @@ fn show_search_panel(app: &mut WeaveApp, ui: &mut Ui) {
         ui.checkbox(&mut app.tabs[tab_idx].search_case, "Match case");
         ui.checkbox(&mut app.tabs[tab_idx].search_whole_word, "Whole words");
     });
+    if ui.small_button(format!("{} Embedded Search Index & Folder Search…", icons::MAGNIFYING_GLASS)).clicked() {
+        app.start_search_index_modal();
+    }
 
     let hits_len = app.tabs[tab_idx].search_hits.len();
     if hits_len > 0 {

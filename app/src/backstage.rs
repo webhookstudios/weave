@@ -6,94 +6,117 @@ use egui::{CornerRadius, Margin, RichText, Sense, Stroke, Ui, Vec2};
 use sedge_kit::icons;
 
 use crate::settings::{ViewMode, ZoomMode};
-use crate::state::{BackstageSection, ExportKind, ModalState, WeaveApp};
+use crate::state::{BackstageSection, ExportKind, ModalState, ToolLaunch, WeaveApp};
 
 pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
     let p = app.palette;
     let ctx = ui.ctx().clone();
+    egui::Panel::left("weave_backstage_nav")
+        .exact_size(214.0)
+        .resizable(false)
+        .frame(
+            egui::Frame::new()
+                .fill(p.sidebar_bg)
+                .stroke(Stroke::new(1.0, p.line))
+                .inner_margin(Margin::symmetric(12, 16)),
+        )
+        .show(ui, |ui| show_nav_rail(app, ui));
+
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(p.window_bg).inner_margin(Margin::same(0)))
+        .frame(egui::Frame::new().fill(p.view_bg).inner_margin(Margin::same(28)))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                show_nav_rail(app, ui);
-                ui.vertical(|ui| {
-                    egui::Frame::new()
-                        .fill(p.view_bg)
-                        .inner_margin(Margin::same(24))
-                        .show(ui, |ui| {
-                            ui.set_min_size(ui.available_size());
-                            egui::ScrollArea::vertical().id_salt("weave_backstage_scroll").show(ui, |ui| {
-                                match app.backstage_section {
-                                    BackstageSection::Start => show_start(app, ui),
-                                    BackstageSection::Create => show_create(app, ui),
-                                    BackstageSection::Export => show_export(app, ui),
-                                    BackstageSection::Properties => show_properties(app, ui),
-                                    BackstageSection::Preferences => show_preferences(app, &ctx, ui),
-                                    BackstageSection::Shortcuts => show_shortcuts(app, ui),
-                                    BackstageSection::Credits => show_credits(app, ui),
-                                }
-                            });
-                        });
+            egui::ScrollArea::vertical()
+                .id_salt("weave_backstage_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    match app.backstage_section {
+                        BackstageSection::Start => show_start(app, ui),
+                        BackstageSection::Create => show_create(app, ui),
+                        BackstageSection::Export => show_export(app, ui),
+                        BackstageSection::Properties => show_properties(app, ui),
+                        BackstageSection::Preferences => show_preferences(app, &ctx, ui),
+                        BackstageSection::Shortcuts => show_shortcuts(app, ui),
+                        BackstageSection::Credits => show_credits(app, ui),
+                    }
                 });
-            });
         });
 }
 
 fn show_nav_rail(app: &mut WeaveApp, ui: &mut Ui) {
-    let p = app.palette;
     let has_doc = app.active_doc().is_some();
-    egui::Frame::new()
-        .fill(p.sidebar_bg)
-        .stroke(Stroke::new(1.0, p.line))
-        .inner_margin(Margin::symmetric(10, 16))
-        .show(ui, |ui| {
-            ui.set_width(190.0);
-            ui.set_min_height(ui.available_height());
+    egui::ScrollArea::vertical().id_salt("weave_backstage_nav_scroll").show(ui, |ui| {
+        ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            show_ai_rail_btn(app, ui);
+            ui.add_space(4.0);
+            ui.separator();
+            ui.add_space(4.0);
+
             if has_doc {
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new(format!("{}  Back to document", icons::ARROW_LEFT)).size(13.5).strong())
-                            .min_size(Vec2::new(170.0, 32.0))
-                            .corner_radius(CornerRadius::same(8)),
-                    )
-                    .clicked()
-                {
+                let back_btn = egui::Button::new(RichText::new(format!("{}  Back to document", icons::ARROW_LEFT)).size(13.5).strong())
+                    .min_size(Vec2::new(188.0, 32.0))
+                    .corner_radius(CornerRadius::same(8));
+                if ui.add(back_btn).clicked() {
                     app.backstage_open = false;
                 }
-                ui.add_space(10.0);
+                ui.add_space(6.0);
             }
             nav_btn(app, ui, icons::HOUSE, "Start & Open", BackstageSection::Start);
             nav_btn(app, ui, icons::FILE_PLUS, "Create PDF", BackstageSection::Create);
             if has_doc {
-                if action_btn(ui, &p, icons::FLOPPY_DISK, "Save", true) {
-                    app.save_active();
-                }
-                if action_btn(ui, &p, icons::FLOPPY_DISK_BACK, "Save As…", true) {
-                    app.save_active_as();
-                }
-                nav_btn(app, ui, icons::EXPORT, "Export", BackstageSection::Export);
-                if action_btn(ui, &p, icons::ARROWS_IN, "Optimize Size…", true) {
-                    app.modal = Some(ModalState::Optimize {
-                        target_dpi: 150.0,
-                        drop_metadata: false,
-                        drop_bookmarks: false,
-                        drop_attachments: false,
-                        last_report: None,
-                    });
-                }
-                let can_print = app.active_doc().is_some_and(|d| d.allows_printing());
-                if action_btn(ui, &p, icons::PRINTER, "Print…", can_print) {
-                    app.start_print_modal();
-                }
-                nav_btn(app, ui, icons::INFO, "Properties", BackstageSection::Properties);
+                show_doc_rail_actions(app, ui);
             }
-            ui.add_space(12.0);
-            ui.separator();
             ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(6.0);
             nav_btn(app, ui, icons::GEAR, "Preferences", BackstageSection::Preferences);
             nav_btn(app, ui, icons::KEYBOARD, "Shortcuts", BackstageSection::Shortcuts);
             nav_btn(app, ui, icons::SCROLL, "About & Credits", BackstageSection::Credits);
         });
+    });
+}
+
+fn show_ai_rail_btn(app: &mut WeaveApp, ui: &mut Ui) {
+    let p = app.palette;
+    let active = app.assistant_open;
+    let fill = if active { p.accent_bg } else { egui::Color32::TRANSPARENT };
+    let fg = if active { p.accent_fg } else { p.fg };
+    let btn = egui::Button::new(RichText::new(format!("{}  AI Assistant", icons::SPARKLE)).size(13.5).strong().color(fg))
+        .fill(fill)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(8))
+        .min_size(Vec2::new(188.0, 32.0));
+    if ui.add(btn).clicked() {
+        app.assistant_open = !app.assistant_open;
+        app.settings.assistant_open = app.assistant_open;
+        app.settings.save(&app.paths.config);
+    }
+}
+
+fn show_doc_rail_actions(app: &mut WeaveApp, ui: &mut Ui) {
+    let p = app.palette;
+    if action_btn(ui, &p, icons::FLOPPY_DISK, "Save", true) {
+        app.save_active();
+    }
+    if action_btn(ui, &p, icons::FLOPPY_DISK_BACK, "Save As…", true) {
+        app.save_active_as();
+    }
+    nav_btn(app, ui, icons::EXPORT, "Export", BackstageSection::Export);
+    if action_btn(ui, &p, icons::ARROWS_IN, "Optimize Size…", true) {
+        app.modal = Some(ModalState::Optimize {
+            target_dpi: 150.0,
+            drop_metadata: false,
+            drop_bookmarks: false,
+            drop_attachments: false,
+            last_report: None,
+        });
+    }
+    let can_print = app.active_doc().is_some_and(|d| d.allows_printing());
+    if action_btn(ui, &p, icons::PRINTER, "Print…", can_print) {
+        app.start_print_modal();
+    }
+    nav_btn(app, ui, icons::INFO, "Properties", BackstageSection::Properties);
 }
 
 fn nav_btn(app: &mut WeaveApp, ui: &mut Ui, icon: &str, label: &str, section: BackstageSection) {
@@ -105,7 +128,7 @@ fn nav_btn(app: &mut WeaveApp, ui: &mut Ui, icon: &str, label: &str, section: Ba
         .fill(fill)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(8))
-        .min_size(Vec2::new(170.0, 32.0));
+        .min_size(Vec2::new(188.0, 32.0));
     if ui.add(btn).clicked() {
         app.backstage_section = section;
     }
@@ -117,7 +140,7 @@ fn action_btn(ui: &mut Ui, p: &sedge_kit::Palette, icon: &str, label: &str, enab
         .fill(egui::Color32::TRANSPARENT)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(8))
-        .min_size(Vec2::new(170.0, 32.0));
+        .min_size(Vec2::new(188.0, 32.0));
     ui.add_enabled(enabled, btn).clicked()
 }
 
@@ -145,6 +168,37 @@ fn show_start(app: &mut WeaveApp, ui: &mut Ui) {
                 height_pt: 792.0,
                 pages: 1,
             });
+        }
+    });
+
+    ui.add_space(20.0);
+    ui.label(sedge_kit::display("Recommended tools", 19.0).color(p.fg));
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
+        for (icon, title, sub, launch) in [
+            (icons::SQUARES_FOUR, "Organize pages", "Page grid · Rotate · Delete", ToolLaunch::OrganizePages),
+            (icons::CHAT_TEARDROP_TEXT, "Add comments", "Sticky note · Highlight · Underline", ToolLaunch::AddComments),
+            (icons::TEXTBOX, "Prepare a form", "Field list · Detect · Clear form", ToolLaunch::PrepareForm),
+            (icons::PENCIL_SIMPLE, "Edit a PDF", "Edit text & images · Insert pages", ToolLaunch::EditPdf),
+            (icons::LOCK, "Protect a PDF", "Password · Remove hidden info", ToolLaunch::ProtectPdf),
+            (icons::SIGNATURE, "Fill & Sign", "Text · Marks · Signature · Initials", ToolLaunch::FillSign),
+        ] {
+            if start_card(ui, &p, icon, title, sub) {
+                app.launch_tool(launch);
+            }
+        }
+    });
+
+    ui.add_space(16.0);
+    ui.label(RichText::new("All tools").size(14.0).strong().color(p.muted));
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+        for (icon, label, launch) in crate::tools_ui::all_tools_catalog() {
+            if sedge_kit::pill_small(ui, false, &format!("{icon} {label}")).clicked() {
+                app.launch_tool(launch);
+            }
         }
     });
 

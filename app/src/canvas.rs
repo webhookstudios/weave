@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use egui::{Color32, CornerRadius, Margin, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use weave_engine::measure::{Kind as MeasureKindEngine, NewMeasurement, Scale};
+use weave_engine::measure::{Kind as MeasureKindEngine, NewMeasurement};
 use weave_engine::{
     AddedContent, BoxSpec, Edit, FieldValue, LineEnding, Markup, NewAnnotation, NewField, PageBox, Shape, Style, text_box_at,
     typed_signature_shape,
@@ -674,7 +674,8 @@ fn handle_page_input(
                 }));
             }
             ActiveTool::Stamp(kind) => {
-                let r = [user_pt[0] - 60.0, user_pt[1] - 20.0, user_pt[0] + 60.0, user_pt[1] + 20.0];
+                let (sw, sh) = kind.size();
+                let r = [user_pt[0] - sw * 0.5, user_pt[1] - sh * 0.5, user_pt[0] + sw * 0.5, user_pt[1] + sh * 0.5];
                 let shape = Shape::Stamp {
                     rect: r,
                     stamp: kind,
@@ -686,6 +687,35 @@ fn handle_page_input(
                     shape,
                     style,
                     contents: String::new(),
+                    author: author.clone(),
+                }));
+            }
+            ActiveTool::FillMark(mark) => {
+                let rect = mark.rect_at(user_pt, info.rotation.into());
+                let shape = Shape::Mark { rect, mark };
+                let style = Style::default_for(&shape);
+                ops.pending_edit = Some(Edit::AddAnnotation(NewAnnotation {
+                    page,
+                    shape,
+                    style,
+                    contents: String::new(),
+                    author: author.clone(),
+                }));
+            }
+            ActiveTool::FillDate => {
+                let date_text = app.session.today_text(None, None).unwrap_or_else(|_| "2026-12-14".into());
+                let rect = weave_engine::text_box_at(info.rotation.into(), user_pt, 96.0, 18.0)
+                    .unwrap_or([user_pt[0], user_pt[1] - 18.0, user_pt[0] + 96.0, user_pt[1]]);
+                let shape = Shape::Typewriter {
+                    rect,
+                    font_size: app.text_size,
+                };
+                let style = Style::default_for(&shape);
+                ops.pending_edit = Some(Edit::AddAnnotation(NewAnnotation {
+                    page,
+                    shape,
+                    style,
+                    contents: date_text,
                     author: author.clone(),
                 }));
             }
@@ -990,6 +1020,7 @@ fn commit_box_tool(app: &WeaveApp, page: usize, p0: [f64; 2], p1: [f64; 2], r: [
         ActiveTool::CreateField(fk) => {
             let kind = match fk {
                 NewFieldKind::Text => NewField::Text { multiline: false },
+                NewFieldKind::Date => NewField::Date,
                 NewFieldKind::CheckBox => NewField::CheckBox,
                 NewFieldKind::Radio => NewField::Radio {
                     group: None,
@@ -1006,6 +1037,7 @@ fn commit_box_tool(app: &WeaveApp, page: usize, p0: [f64; 2], p1: [f64; 2], r: [
                 NewFieldKind::Button => NewField::Button {
                     caption: "Submit".into(),
                 },
+                NewFieldKind::Image => NewField::Image,
                 NewFieldKind::Signature => NewField::Signature,
             };
             ops.pending_edit = Some(Edit::AddField {
@@ -1051,7 +1083,7 @@ fn commit_box_tool(app: &WeaveApp, page: usize, p0: [f64; 2], p1: [f64; 2], r: [
                 page,
                 kind,
                 points: pts,
-                scale: Scale::default(),
+                scale: app.measure_scale.clone(),
                 style,
                 label: String::new(),
                 author,

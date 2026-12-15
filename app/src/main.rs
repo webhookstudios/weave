@@ -19,6 +19,7 @@ mod sidebar;
 mod sign_ui;
 mod state;
 mod statusbar;
+mod tools_ui;
 
 use std::path::PathBuf;
 

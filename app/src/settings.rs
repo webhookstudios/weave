@@ -23,6 +23,9 @@ pub enum ZoomMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SidebarTab {
+    Tools,
+    FillSign,
+    Forms,
     Pages,
     Bookmarks,
     Comments,
@@ -122,6 +125,7 @@ pub struct Settings {
     pub assistant_model: String,
     pub assistant_address: String,
     pub assistant_auto: bool,
+    pub lock_fill_sign_on_save: bool,
 }
 
 impl Default for Settings {
@@ -149,6 +153,7 @@ impl Default for Settings {
             assistant_model: String::new(),
             assistant_address: String::new(),
             assistant_auto: false,
+            lock_fill_sign_on_save: false,
         }
     }
 }

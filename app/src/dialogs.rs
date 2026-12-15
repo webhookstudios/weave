@@ -7,8 +7,8 @@ use std::sync::Arc;
 use egui::{Color32, RichText, Vec2};
 use weave_engine::export::{Exporter, ImageFormat};
 use weave_engine::{
-    AddedText, Background, BoxSpec, Edit, HeaderFooter, Hidden, LinkAction, LinkStyle, LinkZoom, MarkKind, NewAnnotation, PageBox, Shape, Style,
-    Watermark,
+    AddedText, Background, BoxSpec, Edit, HeaderFooter, Hidden, LinkAction, LinkStyle, LinkZoom, MarkKind, NewAnnotation, PageBox, Shape, Standard,
+    Style, Watermark,
     a11y::{Report as A11yReport, Status as A11yStatus},
     compare::OfficeFormat,
     optimize,
@@ -28,6 +28,15 @@ pub fn show(app: &mut WeaveApp, ctx: &egui::Context) {
         Some(ModalState::DigitalSign { .. }) => crate::sign_ui::show_digital_sign_modal(app, ctx),
         Some(ModalState::MakeAccessible { .. }) => crate::a11y_ui::show_make_accessible_modal(app, ctx),
         Some(ModalState::AltTextEditor { .. }) => crate::a11y_ui::show_alt_text_modal(app, ctx),
+        Some(
+            ModalState::StampPalette
+            | ModalState::RemoveHidden { .. }
+            | ModalState::FindRedact { .. }
+            | ModalState::PrintProduction { .. }
+            | ModalState::MeasureScale { .. }
+            | ModalState::GuidedActions { .. }
+            | ModalState::SearchIndex { .. },
+        ) => crate::tools_ui::show_modals(app, ctx),
         _ => show_other_modal(app, ctx),
     }
 }
@@ -1170,28 +1179,37 @@ fn show_preflight(
 ) {
     let mut close = false;
     let mut fix_pdfa = false;
+    let mut rm_pdfa = false;
+    let mut rm_pdfx = false;
     let mut auto_tag = false;
     let mut refresh = false;
     let mut open_checker = false;
     let mut open_wizard = false;
+    let mut open_print_prod = false;
 
-    egui::Window::new("Preflight & Accessibility (PDF/A & PDF/UA)")
+    let declared = app.active_doc().map(weave_engine::Document::standards).unwrap_or_default();
+
+    egui::Window::new("Apply PDF Standards & Preflight (PDF/A, PDF/UA, PDF/X)")
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-        .max_width(480.0)
+        .max_width(500.0)
         .show(ctx, |ui| {
+            let pdfa_lbl = declared.pdfa.as_ref().map_or_else(|| "None".into(), |(p, c)| format!("PDF/A-{p}{c}"));
+            let pdfua_lbl = declared.pdfua.map_or_else(|| "None".into(), |u| format!("PDF/UA-{u}"));
+            let intent_lbl = if declared.output_intents.is_empty() { "None".into() } else { declared.output_intents.join(", ") };
+            ui.label(RichText::new(format!("Declared: {pdfa_lbl} · {pdfua_lbl} · Intents: {intent_lbl}")).size(12.0).color(app.palette.muted));
             ui.horizontal(|ui| {
-                ui.label("Standard:");
+                ui.label("Verify PDF/A profile:");
                 if ui.radio_value(&mut level, 0, "PDF/A-2b").changed() || ui.radio_value(&mut level, 1, "PDF/A-3b").changed() {
                     refresh = true;
                 }
             });
-            sedge_kit::section_card(ui, &format!("PDF/A Issues ({})", issues.len()), |ui| {
+            sedge_kit::section_card(ui, &format!("PDF/A Verification ({} issue(s))", issues.len()), |ui| {
                 if issues.is_empty() {
-                    ui.label("No PDF/A issues detected.");
+                    ui.label("Passes PDF/A checks.");
                 } else {
-                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(110.0).show(ui, |ui| {
                         for iss in issues.iter().take(25) {
                             ui.label(RichText::new(format!("• {}", iss.message)).size(12.0));
                         }
@@ -1206,12 +1224,12 @@ fn show_preflight(
             let manual_count = a11y_report.as_ref().map_or(0, |r| r.count(A11yStatus::Manual));
             sedge_kit::section_card(
                 ui,
-                &format!("Accessibility Check ({} failed, {} manual)", failed_rules.len(), manual_count),
+                &format!("PDF/UA Accessibility ({} failed, {} manual)", failed_rules.len(), manual_count),
                 |ui| {
                     if failed_rules.is_empty() {
                         ui.label("No automated accessibility failures detected.");
                     } else {
-                        egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(110.0).show(ui, |ui| {
                             for rr in failed_rules.iter().take(25) {
                                 ui.label(RichText::new(format!("• {}", rr.rule.name())).size(12.0));
                             }
@@ -1221,17 +1239,26 @@ fn show_preflight(
             );
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                if sedge_kit::suggested_button(ui, "Convert to PDF/A").clicked() {
+                if sedge_kit::suggested_button(ui, "Save / Convert as PDF/A").clicked() {
                     fix_pdfa = true;
                 }
-                if ui.button("Auto-Tag Text").clicked() {
+                if ui.button("Auto-Tag Text (PDF/UA)").clicked() {
                     auto_tag = true;
                 }
                 if ui.button("Make Accessible…").clicked() {
                     open_wizard = true;
                 }
-                if ui.button("Open Checker").clicked() {
+                if ui.button("Open A11y Checker").clicked() {
                     open_checker = true;
+                }
+                if ui.button("Print Production (PDF/X)…").clicked() {
+                    open_print_prod = true;
+                }
+                if declared.pdfa.is_some() && ui.button("Clear PDF/A ID").clicked() {
+                    rm_pdfa = true;
+                }
+                if !declared.output_intents.is_empty() && ui.button("Clear PDF/X ID").clicked() {
+                    rm_pdfx = true;
                 }
                 if ui.button("Close").clicked() {
                     close = true;
@@ -1247,6 +1274,10 @@ fn show_preflight(
         app.start_make_accessible_modal();
         return;
     }
+    if open_print_prod {
+        app.start_print_production_modal();
+        return;
+    }
     if let Some(id) = app.active_doc_id() {
         let lvl = if level == 1 { PdfaLevel::A3b } else { PdfaLevel::A2b };
         if fix_pdfa {
@@ -1255,6 +1286,14 @@ fn show_preflight(
         }
         if auto_tag {
             app.apply_edit(id, Edit::AutoTagText);
+            refresh = true;
+        }
+        if rm_pdfa {
+            app.apply_edit(id, Edit::RemoveStandardId { standard: Standard::PdfA });
+            refresh = true;
+        }
+        if rm_pdfx {
+            app.apply_edit(id, Edit::RemoveStandardId { standard: Standard::PdfX });
             refresh = true;
         }
         if refresh && let Some(doc) = app.session.get(id) {

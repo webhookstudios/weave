@@ -75,12 +75,37 @@ pub enum MeasureKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewFieldKind {
     Text,
+    Date,
     CheckBox,
     Radio,
     Combo,
     List,
     Button,
+    Image,
     Signature,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolLaunch {
+    OrganizePages,
+    AddComments,
+    PrepareForm,
+    EditPdf,
+    ProtectPdf,
+    FillSign,
+    CombineFiles,
+    RedactPdf,
+    ScanOcr,
+    CompressPdf,
+    AddStamp,
+    UseCertificate,
+    PrintProduction,
+    MeasureObjects,
+    CompareFiles,
+    GuidedActions,
+    PrepareAccessibility,
+    ApplyStandards,
+    SearchIndex,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +129,8 @@ pub enum ActiveTool {
     AddLink,
     CreateField(NewFieldKind),
     QuickSign(u64),
+    FillMark(weave_engine::FillMark),
+    FillDate,
     DigitalSignArea,
     RedactMark,
     Whiteout,
@@ -138,6 +165,8 @@ impl ActiveTool {
             Self::AddLink => "Add Link",
             Self::CreateField(_) => "Add Field",
             Self::QuickSign(_) => "QuickSign",
+            Self::FillMark(m) => m.label(),
+            Self::FillDate => "Date",
             Self::DigitalSignArea => "Digital Signature",
             Self::RedactMark => "Mark Redaction",
             Self::Whiteout => "Whiteout",
@@ -498,6 +527,60 @@ pub enum ModalState {
         page: usize,
         title: String,
     },
+    StampPalette,
+    RemoveHidden {
+        counts: Vec<(weave_engine::Hidden, usize)>,
+        selected: [bool; 9],
+    },
+    FindRedact {
+        query: String,
+        case_sensitive: bool,
+        whole_word: bool,
+        match_count: Option<usize>,
+        status: Option<String>,
+    },
+    PrintProduction {
+        color_target: usize,
+        preserve_black: bool,
+        color_images: bool,
+        color_annots: bool,
+        pm_trim: bool,
+        pm_bleed: bool,
+        pm_reg: bool,
+        pm_bars: bool,
+        pm_info: bool,
+        pm_weight: f64,
+        pm_make_room: bool,
+        hl_thresh: f64,
+        hl_width: f64,
+        hl_type3: bool,
+        hl_patterns: bool,
+        box_which: usize,
+        box_margins: [f64; 4],
+        all_pages: bool,
+        status: Option<String>,
+    },
+    MeasureScale {
+        units_per_inch: f64,
+        unit: String,
+        precision: u8,
+        status: Option<String>,
+    },
+    GuidedActions {
+        selected_idx: usize,
+        custom_steps: Vec<weave_engine::actions::Step>,
+        add_step_idx: usize,
+        log: Vec<String>,
+        error: Option<String>,
+    },
+    SearchIndex {
+        query: String,
+        stats: Option<(usize, usize, usize)>,
+        hits: Vec<(usize, usize)>,
+        folder_query: String,
+        folder_hits: Vec<(PathBuf, String, Vec<usize>)>,
+        status: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -546,6 +629,19 @@ pub enum JobKind {
         orig_len: usize,
         merged: usize,
     },
+    GuidedActionDoc {
+        doc_id: DocId,
+        bytes: Arc<Vec<u8>>,
+        log: Vec<String>,
+    },
+    GuidedActionBatch {
+        out_dir: PathBuf,
+        results: Vec<(String, Result<Vec<String>, String>)>,
+    },
+    FolderSearch {
+        hits: Vec<(PathBuf, String, Vec<usize>)>,
+        scanned: usize,
+    },
 }
 
 pub struct BackgroundJob {
@@ -582,6 +678,8 @@ pub struct WeaveApp {
     pub jobs: Vec<BackgroundJob>,
     pub now_secs_ui: f64,
     pub quit_confirmed: bool,
+    pub measure_scale: weave_engine::measure::Scale,
+    pub pending_tool: Option<ToolLaunch>,
 }
 
 impl WeaveApp {
@@ -622,6 +720,8 @@ impl WeaveApp {
             jobs: Vec::new(),
             now_secs_ui: 0.0,
             quit_confirmed: false,
+            measure_scale: weave_engine::measure::Scale::default(),
+            pending_tool: None,
         };
 
         for path in initial_files {
@@ -731,6 +831,9 @@ impl WeaveApp {
         self.tabs.push(tab);
         self.active_tab = Some(self.tabs.len() - 1);
         self.backstage_open = false;
+        if let Some(tool) = self.pending_tool.take() {
+            self.launch_tool(tool);
+        }
     }
 
     pub fn create_blank_pdf(&mut self, width_pt: f64, height_pt: f64, pages: usize) {
@@ -807,6 +910,11 @@ impl WeaveApp {
     }
 
     pub fn save_doc_to(&mut self, id: DocId, dest: &Path) -> bool {
+        if self.settings.lock_fill_sign_on_save
+            && self.session.apply(id, Edit::FlattenFillSign).is_ok()
+        {
+            self.render_cache.invalidate_doc(id);
+        }
         let bytes = match self.session.save_bytes(id) {
             Ok(b) => b,
             Err(e) => {
@@ -990,6 +1098,45 @@ impl WeaveApp {
                         );
                     }
                     Err(e) => self.toast(format!("Could not open optimized PDF: {e}"), true),
+                }
+            }
+            JobKind::GuidedActionDoc { doc_id, bytes, log } => {
+                let name = self
+                    .session
+                    .get(doc_id)
+                    .map(|d| d.name.clone())
+                    .unwrap_or_else(|| "ActionResult.pdf".to_string());
+                match self.session.open_new(format!("Action_{name}"), bytes) {
+                    Ok(new_id) => {
+                        self.push_tab(new_id, None);
+                        self.toast(format!("Guided action completed ({} step(s))", log.len()), false);
+                    }
+                    Err(e) => self.toast(format!("Could not open processed PDF: {e}"), true),
+                }
+                if let Some(ModalState::GuidedActions { log: m_log, error, .. }) = &mut self.modal {
+                    *m_log = log;
+                    *error = None;
+                }
+            }
+            JobKind::GuidedActionBatch { out_dir, results } => {
+                let ok_count = results.iter().filter(|(_, r)| r.is_ok()).count();
+                self.toast(format!("Batch finished: {ok_count}/{} file(s) saved to {}", results.len(), out_dir.display()), false);
+                if let Some(ModalState::GuidedActions { log, .. }) = &mut self.modal {
+                    log.clear();
+                    for (fname, res) in results {
+                        match res {
+                            Ok(steps) => log.push(format!("✓ {fname}: {}", steps.join(" → "))),
+                            Err(e) => log.push(format!("✕ {fname}: {e}")),
+                        }
+                    }
+                }
+            }
+            JobKind::FolderSearch { hits, scanned } => {
+                let hit_count = hits.len();
+                self.toast(format!("Searched {scanned} PDF(s): {hit_count} matching file(s)"), false);
+                if let Some(ModalState::SearchIndex { folder_hits, status, .. }) = &mut self.modal {
+                    *folder_hits = hits;
+                    *status = Some(format!("Scanned {scanned} PDF(s), {hit_count} file(s) matched."));
                 }
             }
         }
@@ -1294,6 +1441,261 @@ impl WeaveApp {
             uploaded_png: None,
             error: None,
         });
+    }
+
+    pub fn open_sidebar(&mut self, tab: SidebarTab) {
+        self.sidebar_open = true;
+        self.sidebar_tab = tab;
+        self.settings.sidebar_open = true;
+        self.settings.sidebar_tab = tab;
+        self.settings.save(&self.paths.config);
+    }
+
+    pub fn launch_tool(&mut self, tool: ToolLaunch) {
+        if tool == ToolLaunch::CombineFiles {
+            self.start_combine_modal();
+            return;
+        }
+        if self.active_doc().is_none() {
+            self.pending_tool = Some(tool);
+            self.open_file_dialog();
+            return;
+        }
+        self.backstage_open = false;
+        match tool {
+            ToolLaunch::OrganizePages => {
+                if let Some(tab) = self.active_tab.and_then(|i| self.tabs.get_mut(i)) {
+                    tab.view_mode = ViewMode::OrganizerGrid;
+                }
+                self.ribbon_tab = RibbonTab::Edit;
+            }
+            ToolLaunch::AddComments => {
+                self.ribbon_tab = RibbonTab::Review;
+                self.tool = ActiveTool::Highlight;
+                self.open_sidebar(SidebarTab::Comments);
+            }
+            ToolLaunch::PrepareForm => {
+                self.ribbon_tab = RibbonTab::Forms;
+                self.open_sidebar(SidebarTab::Forms);
+            }
+            ToolLaunch::EditPdf => {
+                self.ribbon_tab = RibbonTab::Edit;
+                self.tool = ActiveTool::EditContent;
+            }
+            ToolLaunch::ProtectPdf => {
+                self.ribbon_tab = RibbonTab::Protect;
+                self.start_security_modal();
+            }
+            ToolLaunch::FillSign => {
+                self.ribbon_tab = RibbonTab::Protect;
+                self.open_sidebar(SidebarTab::FillSign);
+            }
+            ToolLaunch::CombineFiles => self.start_combine_modal(),
+            ToolLaunch::RedactPdf => {
+                self.ribbon_tab = RibbonTab::Protect;
+                self.tool = ActiveTool::RedactMark;
+            }
+            ToolLaunch::ScanOcr => {
+                self.ribbon_tab = RibbonTab::Convert;
+                self.start_ocr_modal();
+            }
+            ToolLaunch::CompressPdf => {
+                self.modal = Some(ModalState::Optimize {
+                    target_dpi: 150.0,
+                    drop_metadata: false,
+                    drop_bookmarks: false,
+                    drop_attachments: false,
+                    last_report: None,
+                });
+            }
+            ToolLaunch::AddStamp => {
+                self.ribbon_tab = RibbonTab::Review;
+                self.modal = Some(ModalState::StampPalette);
+            }
+            ToolLaunch::UseCertificate => {
+                self.ribbon_tab = RibbonTab::Protect;
+                self.open_sidebar(SidebarTab::Signatures);
+            }
+            ToolLaunch::PrintProduction => {
+                self.ribbon_tab = RibbonTab::PageLayout;
+                self.start_print_production_modal();
+            }
+            ToolLaunch::MeasureObjects => {
+                self.ribbon_tab = RibbonTab::Review;
+                self.tool = ActiveTool::Measure(MeasureKind::Distance);
+                self.start_measure_scale_modal();
+            }
+            ToolLaunch::CompareFiles => {
+                self.ribbon_tab = RibbonTab::Review;
+                self.modal = Some(ModalState::Compare {
+                    other_path: String::new(),
+                    result: None,
+                    error: None,
+                });
+            }
+            ToolLaunch::GuidedActions => self.start_guided_actions_modal(),
+            ToolLaunch::PrepareAccessibility => {
+                self.ribbon_tab = RibbonTab::Accessibility;
+                self.run_a11y_check();
+            }
+            ToolLaunch::ApplyStandards => {
+                self.ribbon_tab = RibbonTab::PageLayout;
+                self.start_preflight_modal();
+            }
+            ToolLaunch::SearchIndex => self.start_search_index_modal(),
+        }
+    }
+
+    pub fn start_remove_hidden_modal(&mut self) {
+        let Some(doc) = self.active_doc() else { return };
+        let counts = doc.hidden_info();
+        let mut selected = [false; 9];
+        for (i, h) in weave_engine::HIDDEN.iter().enumerate() {
+            selected[i] = counts.iter().any(|(kind, n)| kind == h && *n > 0);
+        }
+        self.modal = Some(ModalState::RemoveHidden { counts, selected });
+    }
+
+    pub fn start_print_production_modal(&mut self) {
+        self.modal = Some(ModalState::PrintProduction {
+            color_target: 0,
+            preserve_black: true,
+            color_images: true,
+            color_annots: true,
+            pm_trim: true,
+            pm_bleed: true,
+            pm_reg: true,
+            pm_bars: true,
+            pm_info: true,
+            pm_weight: 0.25,
+            pm_make_room: true,
+            hl_thresh: 0.216,
+            hl_width: 0.72,
+            hl_type3: false,
+            hl_patterns: false,
+            box_which: 1,
+            box_margins: [18.0, 18.0, 18.0, 18.0],
+            all_pages: true,
+            status: None,
+        });
+    }
+
+    pub fn start_measure_scale_modal(&mut self) {
+        let s = &self.measure_scale;
+        self.modal = Some(ModalState::MeasureScale {
+            units_per_inch: (s.x * 72.0).max(0.001),
+            unit: s.unit.clone(),
+            precision: s.precision,
+            status: None,
+        });
+    }
+
+    pub fn start_guided_actions_modal(&mut self) {
+        self.modal = Some(ModalState::GuidedActions {
+            selected_idx: 0,
+            custom_steps: Vec::new(),
+            add_step_idx: 0,
+            log: Vec::new(),
+            error: None,
+        });
+    }
+
+    pub fn start_search_index_modal(&mut self) {
+        let stats = self.active_doc().and_then(crate::tools_ui::read_search_index_stats);
+        self.modal = Some(ModalState::SearchIndex {
+            query: String::new(),
+            stats,
+            hits: Vec::new(),
+            folder_query: String::new(),
+            folder_hits: Vec::new(),
+            status: None,
+        });
+    }
+
+    pub fn detect_form_fields_now(&mut self) {
+        let Some(id) = self.active_doc_id() else { return };
+        let cur_len = self.session.get(id).map_or(0, |d| d.form.len());
+        match self.session.auto_detect_fields(id, &[]) {
+            Ok(added) => {
+                self.render_cache.invalidate_doc(id);
+                let new_total = self.session.get(id).map_or(cur_len, |d| d.form.len());
+                self.open_sidebar(SidebarTab::Forms);
+                self.toast(
+                    format!("Detected {} new form field(s) ({new_total} total)", added.len()),
+                    false,
+                );
+            }
+            Err(e) => self.toast(format!("Form detection failed: {e}"), true),
+        }
+    }
+
+    pub fn import_form_data_dialog(&mut self) {
+        let Some(id) = self.active_doc_id() else { return };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Form & Comment Data", &["xfdf", "fdf", "xml", "csv", "txt"])
+            .pick_file()
+        else {
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.toast(format!("Could not read {}", path.display()), true);
+            return;
+        };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if self.apply_edit(
+            id,
+            Edit::ImportData {
+                name: name.clone(),
+                bytes: Arc::new(bytes),
+            },
+        ) {
+            self.toast(format!("Imported data from {name}"), false);
+        }
+    }
+
+    pub fn add_custom_stamp_dialog(&mut self) {
+        let Some(tab_idx) = self.active_tab else { return };
+        let doc_id = self.tabs[tab_idx].doc_id;
+        let page = self.tabs[tab_idx].current_page;
+        let Some((w, h)) = self
+            .session
+            .get(doc_id)
+            .and_then(|d| d.info.pages.get(page).map(|p| (f64::from(p.width), f64::from(p.height))))
+        else {
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Images or PDF", &["png", "jpg", "jpeg", "bmp", "gif", "pdf"])
+            .pick_file()
+        else {
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.toast("Could not read custom stamp file", true);
+            return;
+        };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Stamp".into());
+        let cx = w * 0.5;
+        let cy = h * 0.5;
+        let file = weave_engine::MarkFile {
+            name: name.clone(),
+            bytes: Arc::new(bytes),
+            page: 0,
+        };
+        let by = self.session.stamp_by_line(&self.settings.author_name);
+        if self.apply_edit(
+            doc_id,
+            Edit::AddCustomStamp {
+                page,
+                rect: [cx - 70.0, cy - 35.0, cx + 70.0, cy + 35.0],
+                name,
+                file,
+                author: self.settings.author_name.clone(),
+                line: Some(by),
+            },
+        ) {
+            self.toast("Placed custom stamp on current page", false);
+        }
     }
 }
 
