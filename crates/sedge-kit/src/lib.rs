@@ -351,11 +351,11 @@ pub fn pill_small(ui: &mut Ui, selected: bool, text: &str) -> egui::Response {
         .stroke(stroke)
         .corner_radius(CornerRadius::same(99))
         .min_size(Vec2::new(0.0, 24.0));
-    ui.scope(|ui| {
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 3.0);
-        ui.add(btn)
-    })
-    .inner
+    let prev = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding = Vec2::new(10.0, 3.0);
+    let resp = ui.add(btn);
+    ui.spacing_mut().button_padding = prev;
+    resp
 }
 
 /// Full-width equal-segment switcher inside a recessed track. Zero clipping and always legible.
@@ -577,4 +577,42 @@ fn theme_picker_inner(
         }
     });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pill_small_wraps_inside_horizontal_wrapped() {
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(500.0, 400.0))),
+            ..Default::default()
+        };
+        let mut rects = Vec::new();
+        let mut out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let max_w = ui.available_width();
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.set_max_width(max_w);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                        for i in 0..14 {
+                            let resp = pill_small(ui, i == 0, &format!("Tool Option Number {i}"));
+                            rects.push(resp.rect);
+                        }
+                    });
+                });
+            });
+        });
+        out.textures_delta.clear();
+        assert_eq!(rects.len(), 14);
+        for (idx, r) in rects.iter().enumerate() {
+            assert!(r.right() <= 500.0, "pill {idx} spilled horizontally past 500px: {r:?}");
+        }
+        let min_y = rects.iter().map(|r| r.min.y).fold(f32::INFINITY, f32::min);
+        let max_y = rects.iter().map(|r| r.min.y).fold(f32::NEG_INFINITY, f32::max);
+        assert!(max_y > min_y + 20.0, "expected pills to wrap onto multiple rows, min_y={min_y}, max_y={max_y}");
+    }
 }

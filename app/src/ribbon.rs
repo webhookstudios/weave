@@ -237,28 +237,33 @@ fn show_ribbon_tabs(app: &mut WeaveApp, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, p.line)),
         )
         .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for tab in RibbonTab::ALL {
-                    let selected = app.ribbon_tab == tab && !app.ribbon_collapsed;
-                    let fill = if selected { p.view_bg } else { egui::Color32::TRANSPARENT };
-                    let fg = if selected { p.accent } else { p.fg };
-                    let btn = egui::Button::new(RichText::new(tab.label()).size(12.5).strong().color(fg))
-                        .fill(fill)
-                        .stroke(if selected { Stroke::new(1.0, p.line) } else { Stroke::NONE })
-                        .corner_radius(CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 })
-                        .min_size(Vec2::new(66.0, 24.0));
-                    if ui.add(btn).clicked() {
-                        if app.ribbon_tab == tab && !app.ribbon_collapsed {
-                            // Keep open on click unless collapsed
-                        } else {
-                            app.ribbon_tab = tab;
-                            app.ribbon_collapsed = false;
-                            app.settings.ribbon_collapsed = false;
+            egui::ScrollArea::horizontal()
+                .id_salt("weave_ribbon_tabs_scroll")
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for tab in RibbonTab::ALL {
+                            let selected = app.ribbon_tab == tab && !app.ribbon_collapsed;
+                            let fill = if selected { p.view_bg } else { egui::Color32::TRANSPARENT };
+                            let fg = if selected { p.accent } else { p.fg };
+                            let btn = egui::Button::new(RichText::new(tab.label()).size(12.5).strong().color(fg))
+                                .fill(fill)
+                                .stroke(if selected { Stroke::new(1.0, p.line) } else { Stroke::NONE })
+                                .corner_radius(CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 })
+                                .min_size(Vec2::new(66.0, 24.0));
+                            if ui.add(btn).clicked() {
+                                if app.ribbon_tab == tab && !app.ribbon_collapsed {
+                                    // Keep open on click unless collapsed
+                                } else {
+                                    app.ribbon_tab = tab;
+                                    app.ribbon_collapsed = false;
+                                    app.settings.ribbon_collapsed = false;
+                                }
+                            }
                         }
-                    }
-                }
-            });
+                    });
+                });
         });
 }
 
@@ -1119,45 +1124,50 @@ fn show_contextual_strip(app: &mut WeaveApp, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, p.line)),
         )
         .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(RichText::new(format!("Active: {}", app.tool.label())).size(12.0).strong().color(p.accent));
-                ui.separator();
-                ui.label(RichText::new("Color").size(12.0).color(p.muted));
-                for (rgb, tip) in [
-                    ([1.0, 0.9, 0.2], "Yellow"),
-                    ([0.14, 0.45, 0.41], "Teal"),
-                    ([0.85, 0.22, 0.22], "Red"),
-                    ([0.16, 0.42, 0.82], "Blue"),
-                    ([0.1, 0.1, 0.1], "Black"),
-                ] {
-                    let c = egui::Color32::from_rgb((rgb[0] * 255.0) as u8, (rgb[1] * 255.0) as u8, (rgb[2] * 255.0) as u8);
-                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
-                    ui.painter().circle_filled(r.center(), 7.0, c);
-                    if (app.markup_color[0] - rgb[0]).abs() < 0.05 && (app.markup_color[1] - rgb[1]).abs() < 0.05 {
-                        ui.painter().circle_stroke(r.center(), 8.5, Stroke::new(1.5, p.fg));
-                    }
-                    if resp.on_hover_text(tip).clicked() {
-                        app.markup_color = rgb;
-                    }
-                }
-                ui.separator();
-                ui.label(RichText::new("Font").size(12.0).color(p.muted));
-                egui::ComboBox::from_id_salt("weave_ctx_font")
-                    .selected_text(app.text_family.label())
-                    .width(92.0)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut app.text_family, FontFamily::Helvetica, "Helvetica");
-                        ui.selectable_value(&mut app.text_family, FontFamily::Times, "Times");
-                        ui.selectable_value(&mut app.text_family, FontFamily::Courier, "Courier");
+            egui::ScrollArea::horizontal()
+                .id_salt("weave_context_bar_scroll")
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(RichText::new(format!("Active: {}", app.tool.label())).size(12.0).strong().color(p.accent));
+                        ui.separator();
+                        ui.label(RichText::new("Color").size(12.0).color(p.muted));
+                        for (rgb, tip) in [
+                            ([1.0, 0.9, 0.2], "Yellow"),
+                            ([0.14, 0.45, 0.41], "Teal"),
+                            ([0.85, 0.22, 0.22], "Red"),
+                            ([0.16, 0.42, 0.82], "Blue"),
+                            ([0.1, 0.1, 0.1], "Black"),
+                        ] {
+                            let c = egui::Color32::from_rgb((rgb[0] * 255.0) as u8, (rgb[1] * 255.0) as u8, (rgb[2] * 255.0) as u8);
+                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
+                            ui.painter().circle_filled(r.center(), 7.0, c);
+                            if (app.markup_color[0] - rgb[0]).abs() < 0.05 && (app.markup_color[1] - rgb[1]).abs() < 0.05 {
+                                ui.painter().circle_stroke(r.center(), 8.5, Stroke::new(1.5, p.fg));
+                            }
+                            if resp.on_hover_text(tip).clicked() {
+                                app.markup_color = rgb;
+                            }
+                        }
+                        ui.separator();
+                        ui.label(RichText::new("Font").size(12.0).color(p.muted));
+                        egui::ComboBox::from_id_salt("weave_ctx_font")
+                            .selected_text(app.text_family.label())
+                            .width(92.0)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut app.text_family, FontFamily::Helvetica, "Helvetica");
+                                ui.selectable_value(&mut app.text_family, FontFamily::Times, "Times");
+                                ui.selectable_value(&mut app.text_family, FontFamily::Courier, "Courier");
+                            });
+                        ui.add(egui::DragValue::new(&mut app.text_size).range(6.0..=72.0).suffix(" pt").speed(0.2));
+                        ui.toggle_value(&mut app.text_bold, RichText::new("B").strong());
+                        ui.toggle_value(&mut app.text_italic, RichText::new("I").italics());
+                        ui.separator();
+                        ui.label(RichText::new("Stroke").size(12.0).color(p.muted));
+                        ui.add(egui::DragValue::new(&mut app.stroke_width).range(0.5..=16.0).suffix(" pt").speed(0.1));
                     });
-                ui.add(egui::DragValue::new(&mut app.text_size).range(6.0..=72.0).suffix(" pt").speed(0.2));
-                ui.toggle_value(&mut app.text_bold, RichText::new("B").strong());
-                ui.toggle_value(&mut app.text_italic, RichText::new("I").italics());
-                ui.separator();
-                ui.label(RichText::new("Stroke").size(12.0).color(p.muted));
-                ui.add(egui::DragValue::new(&mut app.stroke_width).range(0.5..=16.0).suffix(" pt").speed(0.1));
-            });
+                });
         });
 }
 

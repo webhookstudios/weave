@@ -31,6 +31,7 @@ pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_max_width(max_w);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                     match app.backstage_section {
                         BackstageSection::Start => show_start(app, ui),
                         BackstageSection::Create => show_create(app, ui),
@@ -217,13 +218,14 @@ fn show_start(app: &mut WeaveApp, ui: &mut Ui) {
     let mut toggle_pin = None;
     let mut remove_path = None;
     for (idx, item) in app.settings.recent_files.iter().enumerate() {
+        let row_w = (ui.available_width() - 24.0).max(200.0);
         let frame = egui::Frame::new()
             .fill(p.card_bg)
             .stroke(Stroke::new(1.0, p.line))
             .corner_radius(CornerRadius::same(10))
             .inner_margin(Margin::symmetric(12, 8));
         frame.show(ui, |ui| {
-            ui.set_width((ui.available_width() - 24.0).max(260.0));
+            ui.set_width(row_w);
             ui.horizontal(|ui| {
                 let pin_icon = icons::PUSH_PIN;
                 if ui
@@ -233,12 +235,26 @@ fn show_start(app: &mut WeaveApp, ui: &mut Ui) {
                 {
                     toggle_pin = Some(idx);
                 }
+                let text_w = (row_w - 64.0).max(120.0);
                 let clicked = ui
-                    .vertical(|ui| {
-                        let name_r = ui.add(egui::Label::new(RichText::new(&item.name).size(13.5).strong()).sense(Sense::click()));
-                        let path_r = ui.add(egui::Label::new(RichText::new(&item.path).size(11.5).color(p.muted)).sense(Sense::click()));
-                        name_r.clicked() || path_r.clicked()
-                    })
+                    .allocate_ui_with_layout(
+                        Vec2::new(text_w, 34.0),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
+                            ui.set_max_width(text_w);
+                            let name_r = ui.add(
+                                egui::Label::new(RichText::new(&item.name).size(13.5).strong())
+                                    .truncate()
+                                    .sense(Sense::click()),
+                            );
+                            let path_r = ui.add(
+                                egui::Label::new(RichText::new(&item.path).size(11.5).color(p.muted))
+                                    .truncate()
+                                    .sense(Sense::click()),
+                            );
+                            name_r.clicked() || path_r.clicked()
+                        },
+                    )
                     .inner;
                 if clicked {
                     open_path = Some(item.path.clone());
@@ -277,27 +293,28 @@ fn start_card(ui: &mut Ui, p: &sedge_kit::Palette, icon: &str, title: &str, subt
         let fill = if resp.hovered() { sedge_kit::mix(p.card_bg, p.accent_bg, 0.14) } else { p.card_bg };
         let stroke = if resp.hovered() { Stroke::new(1.2, p.accent) } else { Stroke::new(1.0, p.line) };
         ui.painter().rect(rect, CornerRadius::same(12), fill, stroke, egui::StrokeKind::Inside);
-        ui.painter().text(
+        let painter = ui.painter().with_clip_rect(rect.shrink(6.0));
+        painter.text(
             rect.left_top() + Vec2::new(16.0, 24.0),
             egui::Align2::LEFT_CENTER,
             icon,
             egui::FontId::proportional(24.0),
             p.accent,
         );
-        ui.painter().text(
-            rect.left_top() + Vec2::new(16.0, 52.0),
+        painter.text(
+            rect.left_top() + Vec2::new(16.0, 50.0),
             egui::Align2::LEFT_CENTER,
             title,
             egui::FontId::proportional(14.5),
             p.fg,
         );
-        ui.painter().text(
-            rect.left_top() + Vec2::new(16.0, 74.0),
-            egui::Align2::LEFT_CENTER,
-            subtitle,
+        let sub_galley = painter.layout(
+            subtitle.to_string(),
             egui::FontId::proportional(11.5),
             p.muted,
+            (rect.width() - 32.0).max(40.0),
         );
+        painter.galley(rect.left_top() + Vec2::new(16.0, 62.0), sub_galley, p.muted);
     }
     resp.clicked()
 }
