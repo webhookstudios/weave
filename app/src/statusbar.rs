@@ -1,6 +1,6 @@
 //! Bottom status bar: document badges, page navigation, view modes, and zoom controls.
 
-use egui::{Align, CornerRadius, Layout, Margin, RichText, Stroke, Ui, Vec2};
+use egui::{Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Ui, Vec2};
 use sedge_kit::icons;
 
 use crate::settings::{ViewMode, ZoomMode};
@@ -164,8 +164,7 @@ fn show_zoom_controls(app: &mut WeaveApp, tab_idx: usize, ui: &mut Ui) {
         tab.zoom = next;
     }
     let mut z = tab.zoom;
-    let slider = ui.add(egui::Slider::new(&mut z, 0.25..=4.0).show_value(false));
-    if slider.changed() {
+    if zoom_slider(ui, &p, &mut z, 0.25..=4.0) {
         tab.zoom_mode = ZoomMode::Custom(z);
         tab.zoom = z;
     }
@@ -202,4 +201,38 @@ fn show_zoom_controls(app: &mut WeaveApp, tab_idx: usize, ui: &mut Ui) {
     {
         tab.zoom_mode = ZoomMode::FitPage;
     }
+}
+
+fn zoom_slider(ui: &mut Ui, p: &sedge_kit::Palette, val: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(96.0, 20.0), Sense::click_and_drag());
+    let min = *range.start();
+    let max = *range.end();
+    let x0 = rect.left() + 6.0;
+    let x1 = rect.right() - 6.0;
+    let span = (x1 - x0).max(1.0);
+
+    let mut changed = false;
+    if (resp.clicked() || resp.dragged())
+        && let Some(pos) = resp.interact_pointer_pos()
+    {
+        let t = ((pos.x - x0) / span).clamp(0.0, 1.0);
+        *val = min + t * (max - min);
+        changed = true;
+    }
+
+    if ui.is_rect_visible(rect) {
+        let t = ((*val - min) / (max - min).max(1e-6)).clamp(0.0, 1.0);
+        let knob_x = x0 + t * span;
+        let cy = rect.center().y;
+        let track_rect = egui::Rect::from_min_max(egui::pos2(x0, cy - 2.0), egui::pos2(x1, cy + 2.0));
+        let fill_rect = egui::Rect::from_min_max(egui::pos2(x0, cy - 2.0), egui::pos2(knob_x, cy + 2.0));
+        ui.painter().rect_filled(track_rect, CornerRadius::same(2), sedge_kit::mix(p.header_bg, p.fg, 0.14));
+        ui.painter().rect_filled(fill_rect, CornerRadius::same(2), p.accent_bg);
+
+        let r = if resp.hovered() || resp.dragged() { 5.5 } else { 5.0 };
+        let center = egui::pos2(knob_x, cy);
+        ui.painter().circle_filled(center, r, p.fg);
+        ui.painter().circle_stroke(center, r, Stroke::new(1.5, p.accent));
+    }
+    changed
 }

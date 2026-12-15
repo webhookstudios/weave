@@ -1906,3 +1906,26 @@ fn checker_reports_each_untagged_annotation_without_copying_shared_dictionaries(
     let found = content::page_rule(&doc, Rule::TaggedAnnotations, &pages, &[0], &Default::default(), false);
     assert_eq!(found.len(), 2, "the popup is skipped, each listed text annotation reported");
 }
+
+#[test]
+fn autotag_document_handles_images_annotations_forms_and_retag() {
+    let mut doc = pdf(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 4 0 R /Fm1 5 0 R >> >> /Annots [6 0 R] /Contents 7 0 R >>".into(),
+            "<< /Type /XObject /Subtype /Image /Width 10 /Height 10 /Length 0 >>\nstream\n\nendstream".into(),
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 0 >>\nstream\n\nendstream".into(),
+            "<< /Type /Annot /Subtype /Link /Rect [10 10 40 20] >>".into(),
+            stream("BT (Title) Tj ET /Im1 Do /Fm1 Do 0 0 10 10 re f"),
+        ],
+        "",
+    );
+    let first = crate::autotag_document(&mut doc).unwrap();
+    assert_eq!(first.pages, 1);
+    assert_eq!(crate::figures(&doc).len(), 1);
+    // Re-tagging an already tagged document succeeds cleanly as well.
+    let second = crate::autotag_document(&mut doc).unwrap();
+    assert_eq!(second.pages, 1);
+    assert_eq!(crate::figures(&doc).len(), 1);
+}

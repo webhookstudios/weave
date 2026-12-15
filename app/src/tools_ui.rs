@@ -56,7 +56,7 @@ pub fn all_tools_catalog() -> [(&'static str, &'static str, ToolLaunch); 14] {
         (icons::ARROWS_IN, "Compress a PDF", ToolLaunch::CompressPdf),
         (icons::TEXTBOX, "Prepare a form", ToolLaunch::PrepareForm),
         (icons::STAMP, "Add a stamp", ToolLaunch::AddStamp),
-        (icons::SEAL_CHECK, "Use a certificate", ToolLaunch::UseCertificate),
+        (icons::SEAL_CHECK, "Secure Digital Signing", ToolLaunch::UseCertificate),
         (icons::PRINTER, "Use print production", ToolLaunch::PrintProduction),
         (icons::RULER, "Measure objects", ToolLaunch::MeasureObjects),
         (icons::GIT_DIFF, "Compare files", ToolLaunch::CompareFiles),
@@ -1164,7 +1164,8 @@ fn show_search_index_modal(app: &mut WeaveApp, ctx: &egui::Context, mut st: Sear
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-        .max_width(500.0)
+        .default_width(500.0)
+        .min_width(460.0)
         .show(ctx, |ui| {
             sedge_kit::section_card(ui, "Embedded Full-Text Index (This PDF)", |ui| {
                 if let Some((pages, terms, bytes)) = st.stats {
@@ -1181,8 +1182,12 @@ fn show_search_index_modal(app: &mut WeaveApp, ctx: &egui::Context, mut st: Sear
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Instant word lookup in index…").desired_width(280.0));
-                    if ui.add_enabled(st.stats.is_some() && !st.query.trim().is_empty(), egui::Button::new("Search Index")).clicked() {
+                    let te_w = (ui.available_width() - 116.0).max(180.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Instant word lookup in index…").desired_width(te_w));
+                    let search_btn = egui::Button::new("Search Index")
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(Vec2::new(104.0, 26.0));
+                    if ui.add_enabled(st.stats.is_some() && !st.query.trim().is_empty(), search_btn).clicked() {
                         run_index_query = true;
                     }
                 });
@@ -1196,8 +1201,12 @@ fn show_search_index_modal(app: &mut WeaveApp, ctx: &egui::Context, mut st: Sear
             ui.add_space(6.0);
             sedge_kit::section_card(ui, "Search Across a Folder of PDFs", |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut st.folder_query).hint_text("Phrase to find across folder…").desired_width(250.0));
-                    if ui.add_enabled(!st.folder_query.trim().is_empty(), egui::Button::new("Pick Folder & Search…")).clicked() {
+                    let te_w = (ui.available_width() - 168.0).max(160.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.folder_query).hint_text("Phrase to find across folder…").desired_width(te_w));
+                    let folder_btn = egui::Button::new("Pick Folder & Search…")
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(Vec2::new(156.0, 26.0));
+                    if ui.add_enabled(!st.folder_query.trim().is_empty(), folder_btn).clicked() {
                         search_folder = true;
                     }
                 });

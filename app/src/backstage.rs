@@ -25,11 +25,12 @@ pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(p.view_bg).inner_margin(Margin::same(28)))
         .show(ui, |ui| {
+            let max_w = (ui.available_width() - 12.0).max(240.0);
             egui::ScrollArea::vertical()
                 .id_salt("weave_backstage_scroll")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
+                    ui.set_max_width(max_w);
                     match app.backstage_section {
                         BackstageSection::Start => show_start(app, ui),
                         BackstageSection::Create => show_create(app, ui),

@@ -530,7 +530,7 @@ fn build_a11y_step(doc: &Document, action: &str, params: &Value, total: usize) -
             let figure = params.get("figure").and_then(Value::as_u64).ok_or("`figure` object number is required")? as u32;
             Ok(vec![Edit::MarkDecorative { figure }])
         }
-        "auto_tag_text" => Ok(vec![Edit::AutoTagText]),
+        "auto_tag_text" => Ok(vec![Edit::AutoTagDocument]),
         "auto_tag_forms" => Ok(vec![Edit::AutoTagFormFields]),
         "set_tab_order_structure" => Ok(vec![Edit::SetTabOrder {
             pages: (0..total).collect(),

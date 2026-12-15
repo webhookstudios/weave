@@ -275,7 +275,7 @@ fn show_ribbon_body(app: &mut WeaveApp, ui: &mut Ui) {
         .show(ui, |ui| {
             egui::ScrollArea::horizontal()
                 .id_salt("weave_ribbon_body_scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
@@ -847,16 +847,20 @@ fn show_tab_protect(app: &mut WeaveApp, ui: &mut Ui) {
             }
         });
     });
-    cluster(app, ui, "Digital Certificates", |app, ui| {
-        tool_btn(app, ui, icons::SHIELD_CHECK, "Sign Cert", ActiveTool::DigitalSignArea, modify, "Drag box to sign with PKCS#12 certificate");
+    cluster(app, ui, "Secure Digital Signing", |app, ui| {
+        tool_btn(app, ui, icons::SHIELD_CHECK, "Secure Sign", ActiveTool::DigitalSignArea, modify, "Drag box for Secure Digital Signing (PKCS #12) or normal signature");
         if large_btn(ui, &p, icons::SEAL_CHECK, "Validate", false, has, "Inspect and validate signatures") {
             app.open_sidebar(SidebarTab::Signatures);
         }
         ui.vertical(|ui| {
             if small_btn(ui, &p, icons::SHIELD_CHECK, "Certify Invis.", false, modify, "Add an invisible certifying PKCS#12 signature") {
                 app.modal = Some(ModalState::DigitalSign {
+                    mode: crate::state::SignMode::Certificate,
                     page: 0,
                     rect: None,
+                    selected_sig: app.settings.saved_signatures.first().map(|s| s.id),
+                    quick_text: app.settings.author_name.clone(),
+                    lock_into_page: false,
                     p12_path: String::new(),
                     password: String::new(),
                     reason: "Certification".into(),
@@ -1003,11 +1007,16 @@ fn show_tab_accessibility(app: &mut WeaveApp, ui: &mut Ui) {
         });
     });
     cluster(app, ui, "Tag & Structure", |app, ui| {
-        if large_btn(ui, &p, icons::TAG, "Auto-Tag", false, modify, "Automatically tag document text structure")
+        if large_btn(ui, &p, icons::TAG, "Auto-Tag", false, modify, "Automatically tag headings, paragraphs, images, and form fields")
             && let Some(id) = app.active_doc_id()
-            && app.apply_edit(id, Edit::AutoTagText)
+            && app.apply_edit(id, Edit::AutoTagDocument)
         {
-            app.toast("Generated text structure tags", false);
+            if let Some(tab_idx) = app.active_tab
+                && let Some(doc) = app.session.get(id)
+            {
+                app.tabs[tab_idx].a11y_report = doc.accessibility_check(&weave_a11y::Options::default());
+            }
+            app.toast("Generated document structure tags", false);
         }
         ui.vertical(|ui| {
             if small_btn(ui, &p, icons::TEXTBOX, "Tag Forms", false, modify, "Add structure tags to form fields")
@@ -1017,8 +1026,7 @@ fn show_tab_accessibility(app: &mut WeaveApp, ui: &mut Ui) {
                 app.toast("Tagged interactive form fields", false);
             }
             if small_btn(ui, &p, icons::LIST, "Tag Tree", false, has, "Open Structure Tags & Reading Order panel") {
-                app.sidebar_open = true;
-                app.sidebar_tab = crate::settings::SidebarTab::Tags;
+                app.open_sidebar(SidebarTab::Tags);
             }
         });
     });
@@ -1035,9 +1043,12 @@ fn show_tab_accessibility(app: &mut WeaveApp, ui: &mut Ui) {
                     app.toast("Tab order set to Document Structure", false);
                 }
             }
-            if small_btn(ui, &p, icons::BOOKMARK_SIMPLE, "Bookmarks", false, has, "Open Bookmarks navigation panel") {
-                app.sidebar_open = true;
-                app.sidebar_tab = crate::settings::SidebarTab::Bookmarks;
+            if small_btn(ui, &p, icons::BOOKMARK_SIMPLE, "From Headings", false, modify, "Build bookmarks outline from tagged headings")
+                && let Some(id) = app.active_doc_id()
+                && app.apply_edit(id, Edit::BookmarksFromStructure)
+            {
+                app.open_sidebar(SidebarTab::Bookmarks);
+                app.toast("Generated bookmarks from headings", false);
             }
         });
     });

@@ -191,6 +191,7 @@ fn show_grid(
     let drag_src = app.tabs[tab_idx].organizer_drag;
 
     egui::ScrollArea::vertical().id_salt("weave_org_grid").show(ui, |ui| {
+        ui.set_max_width(avail_w);
         egui::Grid::new("weave_org_cells").spacing(Vec2::new(14.0, 14.0)).show(ui, |ui| {
             for (idx, (pw, ph, label)) in page_meta.iter().enumerate() {
                 let selected = app.tabs[tab_idx].selected_pages.contains(&idx);

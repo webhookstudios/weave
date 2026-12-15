@@ -940,10 +940,12 @@ fn show_chat_body(app: &mut WeaveApp, ui: &mut Ui, st: &mut State, prompt_to_sen
     let p = app.palette;
     let mut decision = None;
 
+    let max_w = (ui.available_width() - 8.0).max(180.0);
     egui::ScrollArea::vertical()
         .id_salt("weave_assistant_log")
         .max_height((ui.available_height() - 150.0).max(120.0))
         .show(ui, |ui| {
+            ui.set_max_width(max_w);
             for entry in &st.log {
                 ui.add_space(5.0);
                 match entry {

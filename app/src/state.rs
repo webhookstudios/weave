@@ -257,6 +257,19 @@ pub enum CanvasDrag {
     SelectText { page: usize, anchor: usize },
     Box { page: usize, start: [f32; 2], end: [f32; 2] },
     Ink { page: usize, points: Vec<[f32; 2]> },
+    MoveAnnot {
+        page: usize,
+        index: usize,
+        start_screen: [f32; 2],
+        cur_screen: [f32; 2],
+    },
+    ResizeAnnot {
+        page: usize,
+        index: usize,
+        orig_rect: [f64; 4],
+        start_screen: [f32; 2],
+        cur_screen: [f32; 2],
+    },
 }
 
 impl DocTab {
@@ -402,8 +415,12 @@ pub enum ModalState {
         error: Option<String>,
     },
     DigitalSign {
+        mode: SignMode,
         page: usize,
         rect: Option<[f64; 4]>,
+        selected_sig: Option<u64>,
+        quick_text: String,
+        lock_into_page: bool,
         p12_path: String,
         password: String,
         reason: String,
@@ -601,6 +618,12 @@ pub enum QuickSignTab {
     Draw,
     Type,
     Image,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignMode {
+    Normal,
+    Certificate,
 }
 
 pub enum JobKind {
@@ -1162,18 +1185,32 @@ impl WeaveApp {
             }
             return;
         }
-        let stale = self
-            .session
-            .get(doc_id)
-            .is_some_and(|d| d.edit_generation() != generation);
-        if stale {
-            self.toast("Document changed during OCR; skipped applying stale results", true);
+        let Some(doc) = self.session.get(doc_id) else {
+            self.toast("Document closed before OCR finished", true);
+            return;
+        };
+        let _ = generation;
+        if let Some(reason) = doc.read_only_reason.as_deref() {
+            self.toast(format!("Cannot apply OCR: {reason}"), true);
             return;
         }
+        let non_empty_pages = pages.iter().filter(|p| !p.words.is_empty()).count();
+        let skipped_reason = pages.iter().find_map(|p| p.skipped.as_deref()).map(str::to_owned);
         match self.session.apply_ocr(doc_id, &pages) {
-            Ok(added) => {
+            Ok(words) => {
                 self.render_cache.invalidate_doc(doc_id);
-                self.toast(format!("OCR text layer added ({added} page(s))"), false);
+                if let Some(tab) = self.tabs.iter_mut().find(|t| t.doc_id == doc_id)
+                    && let Some(doc) = self.session.get(doc_id)
+                {
+                    tab.a11y_report = doc.accessibility_check(&weave_a11y::Options::default());
+                }
+                if words > 0 {
+                    self.toast(format!("OCR added {words} word(s) across {non_empty_pages} page(s)"), false);
+                } else if let Some(why) = skipped_reason {
+                    self.toast(format!("OCR skipped: {why}"), true);
+                } else {
+                    self.toast("OCR found no new unrecognized words on selected pages", false);
+                }
             }
             Err(e) => self.toast(format!("OCR apply failed: {e}"), true),
         }

@@ -412,3 +412,231 @@ pub fn autotag_text(doc: &mut Document) -> Result<AutoTagResult, AutoTagError> {
     *doc = next;
     Ok(AutoTagResult { pages: tagged_pages, paragraphs, headings })
 }
+
+struct DocPlan {
+    page: ObjRef,
+    ops: Vec<Op>,
+    /// `(start_op, end_op, is_figure)` for each MCID in order.
+    items: Vec<(usize, usize, bool)>,
+    evidence: Vec<Evidence>,
+    artifacts: HashMap<usize, usize>,
+}
+
+fn op_is_image(doc: &Document, xobjects: &Dict, op: &Op) -> bool {
+    op.op.as_slice() == b"Do"
+        && op
+            .name(0)
+            .and_then(|n| xobjects.get(n))
+            .map(|o| doc.resolve(o))
+            .and_then(|o| match &*o {
+                Object::Stream(s) => s.dict.name(b"Subtype").map(<[u8]>::to_vec),
+                _ => None,
+            })
+            .is_some_and(|st| st == b"Image")
+}
+
+fn op_is_form(doc: &Document, xobjects: &Dict, op: &Op) -> bool {
+    op.op.as_slice() == b"Do"
+        && op
+            .name(0)
+            .and_then(|n| xobjects.get(n))
+            .map(|o| doc.resolve(o))
+            .and_then(|o| match &*o {
+                Object::Stream(s) => s.dict.name(b"Subtype").map(<[u8]>::to_vec),
+                _ => None,
+            })
+            .is_some_and(|st| st == b"Form")
+}
+
+fn strip_old_tag_markers(ops: Vec<Op>) -> Vec<Op> {
+    let mut stack: Vec<bool> = Vec::new();
+    let mut out = Vec::with_capacity(ops.len());
+    for op in ops {
+        match op.op.as_slice() {
+            b"BMC" => {
+                let is_tag = op.name(0) == Some(b"Artifact");
+                stack.push(is_tag);
+                if !is_tag {
+                    out.push(op);
+                }
+            }
+            b"BDC" => {
+                let is_tag = matches!(op.operands.get(1), Some(Object::Dict(d)) if d.contains(b"MCID"));
+                stack.push(is_tag);
+                if !is_tag {
+                    out.push(op);
+                }
+            }
+            b"EMC" => {
+                if !stack.pop().unwrap_or(false) {
+                    out.push(op);
+                }
+            }
+            _ => out.push(op),
+        }
+    }
+    out
+}
+
+fn plan_doc_page(
+    doc: &Document,
+    page: &weave_model::Page,
+    index: usize,
+    retag: bool,
+    totals: &mut (usize, usize),
+    fonts: &mut autotag_roles::Fonts,
+) -> Result<DocPlan, AutoTagError> {
+    let pieces = content_pieces(doc, page, index)?;
+    totals.0 = totals.0.saturating_add(pieces.data().len());
+    let parsed = pieces.parse();
+    if parsed.ops.len() > MAX_OPERATORS {
+        return Err(unsupported(index, "content has too many operators"));
+    }
+    let ops = if retag { strip_old_tag_markers(parsed.ops) } else { parsed.ops };
+    totals.1 = totals.1.saturating_add(ops.len());
+    if totals.0 > MAX_TOTAL_BYTES || totals.1 > MAX_TOTAL_OPERATORS {
+        return Err(unsupported(index, "the document has too much content to auto-tag in one edit"));
+    }
+    let xobjects = page_xobjects(doc, &page.dict);
+    let mut items = Vec::new();
+    let mut text_spans = Vec::new();
+    let mut artifacts = HashMap::new();
+    let mut mc_depth = 0usize;
+    let mut start = None;
+    let mut has_text = false;
+    let mut path = None;
+
+    for (at, op) in ops.iter().enumerate() {
+        match op.op.as_slice() {
+            b"BMC" | b"BDC" => mc_depth += 1,
+            b"EMC" => mc_depth = mc_depth.saturating_sub(1),
+            b"BT" if start.is_none() && mc_depth == 0 => {
+                path = None;
+                start = Some(at);
+                has_text = false;
+            }
+            b"ET" if start.is_some() => {
+                if let Some(first) = start.take()
+                    && has_text
+                {
+                    text_spans.push((first, at));
+                    items.push((first, at, false));
+                }
+            }
+            b"Tj" | b"TJ" | b"'" | b"\"" if start.is_some() => has_text = true,
+            _ if start.is_none() && mc_depth == 0 => {
+                if op_is_image(doc, &xobjects, op) {
+                    path = None;
+                    items.push((at, at, true));
+                } else if op_is_form(doc, &xobjects, op) {
+                    path = None;
+                    artifacts.insert(at, at);
+                } else if matches!(op.op.as_slice(), b"m" | b"re") {
+                    path.get_or_insert(at);
+                } else if op.op.as_slice() == b"n" {
+                    path = None;
+                } else if matches!(op.op.as_slice(), b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s") {
+                    let first = path.take().unwrap_or(at);
+                    artifacts.insert(first, at);
+                } else if matches!(op.op.as_slice(), b"sh" | b"BI") {
+                    path = None;
+                    artifacts.insert(at, at);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let resources = page_fonts(doc, &page.dict);
+    let evidence = autotag_roles::evidence(doc, fonts, &resources, &ops, &text_spans);
+    Ok(DocPlan {
+        page: page.obj,
+        ops,
+        items,
+        evidence,
+        artifacts,
+    })
+}
+
+/// Tag a real-world PDF: headings (`H1`–`H6`) and paragraphs (`P`) for text objects, `<Figure>` for
+/// images, `/Artifact` for decorative paths and form XObjects, and `/Form` for AcroForm widgets.
+/// Clears stale structure markers first when re-tagging an already tagged document.
+pub fn autotag_document(doc: &mut Document) -> Result<AutoTagResult, AutoTagError> {
+    let root_id = doc.root().ok_or(AutoTagError::NoCatalog)?;
+    let retag = doc.get(root_id).as_dict().is_some_and(|d| d.contains(b"StructTreeRoot"));
+    let pages = weave_model::pages(doc);
+    if pages.len() > MAX_PAGES {
+        return Err(AutoTagError::TooManyPages);
+    }
+    let mut plans = Vec::with_capacity(pages.len());
+    let mut total_items = 0usize;
+    let mut totals = (0usize, 0usize);
+    let mut fonts = autotag_roles::Fonts::default();
+    for (index, page) in pages.iter().enumerate() {
+        let planned = plan_doc_page(doc, page, index, retag, &mut totals, &mut fonts)?;
+        total_items = total_items.saturating_add(planned.items.len());
+        plans.push(planned);
+    }
+    let has_form = doc.get(root_id).as_dict().is_some_and(|d| d.contains(b"AcroForm"));
+    if total_items == 0 && !has_form {
+        return Err(AutoTagError::NoText);
+    }
+
+    let all: Vec<Evidence> = plans.iter().flat_map(|p| p.evidence.iter().copied()).collect();
+    let mut roles = autotag_roles::roles(&all).into_iter();
+    let mut next = doc.clone();
+    next.update_dict(root_id, |d| {
+        d.remove(b"StructTreeRoot");
+    })?;
+    let (struct_root, document) = (next.add(Object::Null), next.add(Object::Null));
+    let (mut children, mut numbers, mut tagged_pages, mut paragraphs, mut headings) = (Vec::new(), Vec::new(), 0usize, 0usize, 0usize);
+
+    for page in plans {
+        next.update_dict(page.page, |d| {
+            d.remove(b"StructParents");
+        })?;
+        let (mut starts, mut ends) = (HashMap::new(), HashSet::new());
+        if !page.items.is_empty() {
+            let key = i64::try_from(tagged_pages).map_err(|_| AutoTagError::TooManyPages)?;
+            let mut parents = Vec::with_capacity(page.items.len());
+            for (mcid, &(first, last, is_fig)) in page.items.iter().enumerate() {
+                let role = if is_fig { "Figure" } else { roles.next().unwrap_or("P") };
+                let mut element = Dict::new();
+                element.set(b"Type".to_vec(), Object::name("StructElem"));
+                element.set(b"S".to_vec(), Object::name(role));
+                element.set(b"P".to_vec(), Object::Ref(document));
+                element.set(b"Pg".to_vec(), Object::Ref(page.page));
+                element.set(b"K".to_vec(), Object::Int(i64::try_from(mcid).map_err(|_| AutoTagError::TooManyPages)?));
+                let reference = next.add(element);
+                parents.push(Object::Ref(reference));
+                children.push(Object::Ref(reference));
+                starts.insert(first, (mcid, role));
+                ends.insert(last);
+                if role == "P" {
+                    paragraphs = paragraphs.saturating_add(1);
+                } else if !is_fig {
+                    headings = headings.saturating_add(1);
+                }
+            }
+            next.update_dict(page.page, |d| d.set(b"StructParents".to_vec(), Object::Int(key)))?;
+            numbers.extend([Object::Int(key), Object::Array(parents)]);
+            tagged_pages += 1;
+        }
+        if !starts.is_empty() || !page.artifacts.is_empty() {
+            let marked = mark_ops(page.ops, &starts, &ends, &page.artifacts)?;
+            let stream = next.add(Stream::flate(Dict::new(), &serialize_ops(&marked)));
+            next.update_dict(page.page, |d| d.set(b"Contents".to_vec(), Object::Ref(stream)))?;
+        }
+    }
+
+    write_structure(&mut next, root_id, struct_root, document, children, numbers, tagged_pages)?;
+    if has_form {
+        let _ = crate::autotag_fields::tag_form_fields(&mut next);
+    }
+    *doc = next;
+    Ok(AutoTagResult {
+        pages: tagged_pages,
+        paragraphs,
+        headings,
+    })
+}

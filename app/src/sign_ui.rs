@@ -1,13 +1,14 @@
 //! QuickSign signature manager (Draw / Type / Upload) and PKCS#12 digital certificate signer.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use base64::Engine;
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
-use weave_engine::SignOptions;
+use weave_engine::{Edit, NewAnnotation, Shape, SignOptions, Style, typed_signature_shape};
 
 use crate::settings::{SavedSignature, SignaturePayload};
-use crate::state::{ActiveTool, ModalState, QuickSignTab, WeaveApp, write_atomic_file};
+use crate::state::{ActiveTool, ModalState, QuickSignTab, SignMode, WeaveApp, write_atomic_file};
 
 pub fn show_quicksign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
     let Some(ModalState::QuickSignManager {
@@ -91,15 +92,29 @@ pub fn show_quicksign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
                     QuickSignTab::Draw => draw_signature_pad(ui, &p, &mut strokes, &mut cur_stroke, &mut color),
                     QuickSignTab::Type => {
                         ui.horizontal(|ui| {
-                            ui.label("Text:");
-                            ui.text_edit_singleline(&mut typed_text);
+                            ui.label("Ink:");
+                            for (c, lbl) in [([0.08, 0.14, 0.28], "Navy"), ([0.05, 0.05, 0.05], "Black"), ([0.14, 0.45, 0.41], "Teal")] {
+                                if sedge_kit::pill_small(ui, color[0] == c[0] && color[2] == c[2], lbl).clicked() {
+                                    color = c;
+                                }
+                            }
                         });
-                        ui.add_space(4.0);
-                        ui.label(sedge_kit::display(&typed_text, 26.0).color(Color32::from_rgb(
-                            (color[0] * 255.0) as u8,
-                            (color[1] * 255.0) as u8,
-                            (color[2] * 255.0) as u8,
-                        )));
+                        ui.horizontal(|ui| {
+                            ui.label("Text:");
+                            ui.add(egui::TextEdit::singleline(&mut typed_text).desired_width((ui.available_width() - 8.0).max(180.0)));
+                        });
+                        ui.add_space(6.0);
+                        egui::Frame::new()
+                            .fill(Color32::WHITE)
+                            .stroke(Stroke::new(1.0, p.line))
+                            .corner_radius(CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(14, 12))
+                            .show(ui, |ui| {
+                                ui.set_min_width(ui.available_width());
+                                let ink = Color32::from_rgb((color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8);
+                                let preview = if typed_text.trim().is_empty() { "Signature preview" } else { typed_text.trim() };
+                                ui.label(sedge_kit::display(preview, 26.0).color(ink));
+                            });
                     }
                     QuickSignTab::Image => {
                         if ui.button("Choose PNG or JPEG…").clicked()
@@ -268,92 +283,85 @@ fn load_signature_image(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
 
 pub fn show_digital_sign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
     let Some(ModalState::DigitalSign {
+        mut mode,
         page,
         rect,
-        p12_path,
-        password,
-        reason,
-        location,
-        contact,
-        certify,
-        visible,
-        error,
+        mut selected_sig,
+        mut quick_text,
+        mut lock_into_page,
+        mut p12_path,
+        mut password,
+        mut reason,
+        mut location,
+        mut contact,
+        mut certify,
+        mut visible,
+        mut error,
     }) = app.modal.take()
     else {
         return;
     };
 
-    let mut p12_path = p12_path;
-    let mut password = password;
-    let mut reason = reason;
-    let mut location = location;
-    let mut contact = contact;
-    let mut certify = certify;
-    let mut visible = visible;
-    let mut error = error;
     let mut close = false;
-    let mut do_sign = false;
+    let mut do_normal = false;
+    let mut do_cert = false;
+    let mut open_manager = false;
+    let saved = app.settings.saved_signatures.clone();
 
-    egui::Window::new("Sign with Digital Certificate")
+    egui::Window::new("Sign Document")
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-        .max_width(430.0)
+        .default_width(480.0)
+        .min_width(450.0)
         .show(ctx, |ui| {
-            sedge_kit::section_card(ui, "Certificate (PKCS #12)", |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut p12_path).hint_text("Path to .p12 or .pfx").desired_width(290.0));
-                    if ui.button("Browse…").clicked()
-                        && let Some(f) = rfd::FileDialog::new().add_filter("PKCS #12", &["p12", "pfx"]).pick_file()
-                    {
-                        p12_path = f.to_string_lossy().into_owned();
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Password:");
-                    ui.add(egui::TextEdit::singleline(&mut password).password(true));
-                });
-            });
-            ui.add_space(8.0);
-            sedge_kit::section_card(ui, "Signature Details", |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Reason:");
-                    ui.text_edit_singleline(&mut reason);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Location:");
-                    ui.text_edit_singleline(&mut location);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Contact:");
-                    ui.text_edit_singleline(&mut contact);
-                });
-                ui.checkbox(&mut visible, "Show visible signature box on page");
-                ui.horizontal(|ui| {
-                    ui.label("Permitted changes:");
-                    egui::ComboBox::from_id_salt("weave_certify")
-                        .selected_text(match certify {
-                            None => "Approval signature",
-                            Some(1) => "Certify: No changes",
-                            Some(2) => "Certify: Forms & sign",
-                            _ => "Certify: Comments & forms",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut certify, None, "Approval signature");
-                            ui.selectable_value(&mut certify, Some(1), "Certify: No changes");
-                            ui.selectable_value(&mut certify, Some(2), "Certify: Forms & sign");
-                            ui.selectable_value(&mut certify, Some(3), "Certify: Comments & forms");
-                        });
-                });
-            });
+            sedge_kit::segmented(
+                ui,
+                "weave_sign_mode",
+                &mut mode,
+                &[(SignMode::Normal, "Normal Signature"), (SignMode::Certificate, "Secure Digital Signing")],
+            );
+            ui.add_space(10.0);
+
+            match mode {
+                SignMode::Normal => {
+                    show_normal_sign_tab(
+                        ui,
+                        &app.palette,
+                        &saved,
+                        &mut selected_sig,
+                        &mut quick_text,
+                        &mut lock_into_page,
+                        &mut open_manager,
+                    );
+                }
+                SignMode::Certificate => {
+                    show_cert_sign_tab(
+                        ui,
+                        &mut p12_path,
+                        &mut password,
+                        &mut reason,
+                        &mut location,
+                        &mut contact,
+                        &mut certify,
+                        &mut visible,
+                    );
+                }
+            }
+
             if let Some(err) = &error {
                 ui.add_space(6.0);
                 ui.label(RichText::new(err).color(Color32::RED));
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if sedge_kit::suggested_button(ui, "Sign & Save…").clicked() {
-                    do_sign = true;
+                let primary_lbl = if mode == SignMode::Normal { "Place Signature" } else { "Sign & Save…" };
+                if sedge_kit::suggested_button(ui, primary_lbl).clicked() {
+                    if mode == SignMode::Normal {
+                        do_normal = true;
+                    } else {
+                        do_cert = true;
+                    }
                 }
                 if ui.button("Cancel").clicked() {
                     close = true;
@@ -361,7 +369,17 @@ pub fn show_digital_sign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
             });
         });
 
-    if do_sign {
+    if open_manager {
+        app.open_quicksign_manager(false);
+        return;
+    }
+    if do_normal {
+        match place_normal_signature(app, page, rect, selected_sig, &quick_text, lock_into_page) {
+            Ok(()) => return,
+            Err(e) => error = Some(e),
+        }
+    }
+    if do_cert {
         match perform_digital_sign(app, page, if visible { rect } else { None }, &p12_path, &password, &reason, &location, &contact, certify) {
             Ok(()) => return,
             Err(e) => error = Some(e),
@@ -370,8 +388,12 @@ pub fn show_digital_sign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
 
     if !close {
         app.modal = Some(ModalState::DigitalSign {
+            mode,
             page,
             rect,
+            selected_sig,
+            quick_text,
+            lock_into_page,
             p12_path,
             password,
             reason,
@@ -382,6 +404,233 @@ pub fn show_digital_sign_modal(app: &mut WeaveApp, ctx: &egui::Context) {
             error,
         });
     }
+}
+
+fn show_normal_sign_tab(
+    ui: &mut Ui,
+    p: &sedge_kit::Palette,
+    saved: &[SavedSignature],
+    selected_sig: &mut Option<u64>,
+    quick_text: &mut String,
+    lock_into_page: &mut bool,
+    open_manager: &mut bool,
+) {
+    sedge_kit::section_card(ui, "Signature", |ui| {
+        if !saved.is_empty() {
+            ui.label(RichText::new("Saved QuickSign profiles:").size(12.0).color(p.muted));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+                for sig in saved {
+                    let active = *selected_sig == Some(sig.id);
+                    if sedge_kit::pill_small(ui, active, &sig.label).clicked() {
+                        *selected_sig = Some(sig.id);
+                    }
+                }
+                if sedge_kit::pill_small(ui, selected_sig.is_none(), "Type signature").clicked() {
+                    *selected_sig = None;
+                }
+            });
+            ui.add_space(6.0);
+        }
+        if selected_sig.is_none() || saved.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label("Type name:");
+                let w = (ui.available_width() - 8.0).max(180.0);
+                ui.add(egui::TextEdit::singleline(quick_text).hint_text("Your signature").desired_width(w));
+            });
+            if !quick_text.trim().is_empty() {
+                ui.add_space(4.0);
+                egui::Frame::new()
+                    .fill(Color32::WHITE)
+                    .stroke(Stroke::new(1.0, p.line))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(sedge_kit::display(quick_text.trim(), 24.0).color(Color32::from_rgb(20, 36, 71)));
+                    });
+            }
+        }
+        ui.add_space(4.0);
+        if ui.button("Draw or Upload New Signature…").clicked() {
+            *open_manager = true;
+        }
+    });
+    ui.add_space(6.0);
+    ui.checkbox(lock_into_page, "Lock signature permanently into page content");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_cert_sign_tab(
+    ui: &mut Ui,
+    p12_path: &mut String,
+    password: &mut String,
+    reason: &mut String,
+    location: &mut String,
+    contact: &mut String,
+    certify: &mut Option<u8>,
+    visible: &mut bool,
+) {
+    sedge_kit::section_card(ui, "Secure Digital Certificate (PKCS #12)", |ui| {
+        ui.horizontal(|ui| {
+            let te_w = (ui.available_width() - 96.0).max(180.0);
+            ui.add(egui::TextEdit::singleline(p12_path).hint_text("Path to .p12 or .pfx").desired_width(te_w));
+            let browse_btn = egui::Button::new("Browse…")
+                .wrap_mode(egui::TextWrapMode::Extend)
+                .min_size(Vec2::new(84.0, 26.0));
+            if ui.add(browse_btn).clicked()
+                && let Some(f) = rfd::FileDialog::new().add_filter("PKCS #12", &["p12", "pfx"]).pick_file()
+            {
+                *p12_path = f.to_string_lossy().into_owned();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Password:");
+            ui.add(egui::TextEdit::singleline(password).password(true).desired_width((ui.available_width() - 8.0).max(180.0)));
+        });
+    });
+    ui.add_space(8.0);
+    sedge_kit::section_card(ui, "Signature Details", |ui| {
+        for (lbl, val) in [("Reason:", reason), ("Location:", location), ("Contact:", contact)] {
+            ui.horizontal(|ui| {
+                ui.label(lbl);
+                ui.add(egui::TextEdit::singleline(val).desired_width((ui.available_width() - 8.0).max(180.0)));
+            });
+        }
+        ui.checkbox(visible, "Show visible signature box on page");
+        ui.horizontal(|ui| {
+            ui.label("Permitted changes:");
+            egui::ComboBox::from_id_salt("weave_certify")
+                .selected_text(match *certify {
+                    None => "Approval signature",
+                    Some(1) => "Certify: No changes",
+                    Some(2) => "Certify: Forms & sign",
+                    _ => "Certify: Comments & forms",
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(certify, None, "Approval signature");
+                    ui.selectable_value(certify, Some(1), "Certify: No changes");
+                    ui.selectable_value(certify, Some(2), "Certify: Forms & sign");
+                    ui.selectable_value(certify, Some(3), "Certify: Comments & forms");
+                });
+        });
+    });
+}
+
+fn place_normal_signature(
+    app: &mut WeaveApp,
+    page: usize,
+    rect: Option<[f64; 4]>,
+    selected_sig: Option<u64>,
+    quick_text: &str,
+    lock_into_page: bool,
+) -> Result<(), String> {
+    let doc_id = app.active_doc_id().ok_or("No active document")?;
+    let info = app
+        .session
+        .get(doc_id)
+        .and_then(|d| d.info.pages.get(page).cloned())
+        .ok_or("Page unavailable")?;
+    let author = app.settings.author_name.clone();
+    let (user_pt, box_w, box_h) = match rect {
+        Some(r) => ([r[0], (r[1] + r[3]) * 0.5], (r[2] - r[0]).max(80.0), (r[3] - r[1]).clamp(20.0, 56.0)),
+        None => ([f64::from(info.width) * 0.5 - 70.0, f64::from(info.height) * 0.5], 140.0, 28.0),
+    };
+
+    if let Some(sig) = selected_sig.and_then(|id| app.saved_signature(id).cloned()) {
+        apply_saved_signature(app, doc_id, page, &info, user_pt, box_w, box_h, &sig, &author)?;
+    } else {
+        let name = quick_text.trim();
+        if name.is_empty() {
+            return Err("Enter signature text or select a saved signature.".into());
+        }
+        let shape = typed_signature_shape(user_pt, name, box_h, i64::from(info.rotation))
+            .ok_or("Signature text contains characters outside script font.")?;
+        let mut style = Style::default_for(&shape);
+        style.color = [0.08, 0.14, 0.28];
+        if !app.apply_edit(doc_id, Edit::AddAnnotation(NewAnnotation { page, shape, style, contents: String::new(), author })) {
+            return Err("Could not place signature.".into());
+        }
+    }
+
+    if lock_into_page {
+        let _ = app.apply_edit(doc_id, Edit::FlattenFillSign);
+        app.toast("Signature locked into page", false);
+    } else {
+        if let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i))
+            && let Some(doc) = app.session.get(doc_id)
+            && let Some(last) = doc.info.annotations.iter().filter(|a| a.page == page).map(|a| a.index).max()
+        {
+            tab.selected_annot = Some((page, last));
+        }
+        app.tool = ActiveTool::SelectText;
+        app.toast("Signature placed — drag to reposition, or Save to lock in", false);
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_saved_signature(
+    app: &mut WeaveApp,
+    doc_id: weave_engine::DocId,
+    page: usize,
+    info: &weave_render::PageInfo,
+    user_pt: [f64; 2],
+    box_w: f64,
+    box_h: f64,
+    sig: &SavedSignature,
+    author: &str,
+) -> Result<(), String> {
+    match &sig.payload {
+        SignaturePayload::Typed { text, color } => {
+            let shape = typed_signature_shape(user_pt, text, box_h, i64::from(info.rotation))
+                .ok_or("Could not render saved signature text.")?;
+            let mut style = Style::default_for(&shape);
+            style.color = color.map(f64::from);
+            app.apply_edit(doc_id, Edit::AddAnnotation(NewAnnotation { page, shape, style, contents: String::new(), author: author.into() }));
+        }
+        SignaturePayload::Drawn { strokes, color } => {
+            let mapped: Vec<Vec<[f64; 2]>> = strokes
+                .iter()
+                .map(|st| st.iter().map(|pt| [user_pt[0] + f64::from(pt[0]) * box_w, user_pt[1] + f64::from(0.5 - pt[1]) * box_h]).collect())
+                .collect();
+            let shape = Shape::Signature { strokes: mapped };
+            let mut style = Style::default_for(&shape);
+            style.color = color.map(f64::from);
+            app.apply_edit(doc_id, Edit::AddAnnotation(NewAnnotation { page, shape, style, contents: String::new(), author: author.into() }));
+        }
+        SignaturePayload::Image { png_base64, width, height } => {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(png_base64).map_err(|e| e.to_string())?;
+            if let Ok(sig_img) = weave_engine::SignatureImage::from_bytes(&bytes)
+                && let Some(edit) = sig_img.edit(page, info, user_pt, sig.is_initials, author)
+            {
+                app.apply_edit(doc_id, edit);
+                return Ok(());
+            }
+            let aspect = (*height as f64 / (*width).max(1) as f64).clamp(0.15, 2.0);
+            let w = box_w.max(110.0);
+            let h = w * aspect;
+            let rect = [user_pt[0], user_pt[1] - h * 0.5, user_pt[0] + w, user_pt[1] + h * 0.5];
+            let file = weave_engine::MarkFile {
+                name: "signature.png".into(),
+                bytes: Arc::new(bytes),
+                page: 0,
+            };
+            let stamp_name = if sig.is_initials { "Initials" } else { "Signature" }.into();
+            app.apply_edit(
+                doc_id,
+                Edit::AddCustomStamp {
+                    page,
+                    rect,
+                    name: stamp_name,
+                    file,
+                    author: author.into(),
+                    line: None,
+                },
+            );
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -105,7 +105,8 @@ pub fn show_ocr_modal(app: &mut WeaveApp, ctx: &egui::Context) {
             });
             ui.add_space(8.0);
 
-            show_model_status(ui, &app.palette, models_ready, &mut download_models);
+            let downloading = app.jobs.iter().any(|j| j.label.contains("OCR models"));
+            show_model_status(ui, &app.palette, models_ready, downloading, &mut download_models);
             ui.add_space(10.0);
 
             ui.horizontal(|ui| {
@@ -159,7 +160,7 @@ pub fn show_ocr_modal(app: &mut WeaveApp, ctx: &egui::Context) {
     }
 }
 
-fn show_model_status(ui: &mut Ui, p: &sedge_kit::Palette, models_ready: bool, download_models: &mut bool) {
+fn show_model_status(ui: &mut Ui, p: &sedge_kit::Palette, models_ready: bool, downloading: bool, download_models: &mut bool) {
     let frame = egui::Frame::new()
         .fill(p.card_bg)
         .stroke(Stroke::new(1.0, p.line))
@@ -168,6 +169,11 @@ fn show_model_status(ui: &mut Ui, p: &sedge_kit::Palette, models_ready: bool, do
     frame.show(ui, |ui| {
         if models_ready {
             ui.label(RichText::new("Built-in ONNX OCR models ready (runs 100% offline).").size(12.0).color(p.accent));
+        } else if downloading {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Downloading verified OCR models…").size(12.0).color(p.accent));
+            });
         } else {
             ui.label(RichText::new("Built-in ONNX models are not yet downloaded (~11 MB).").size(12.0).color(p.muted));
             if sedge_kit::suggested_button(ui, "Download Verified OCR Models").clicked() {
@@ -230,6 +236,7 @@ fn launch_ocr_job(
         dpi,
         language: app.settings.ocr.language.clone(),
         skip_text_pages: skip_text,
+        force_ocr: !skip_text,
         engine,
         strategy: engine.default_strategy(),
         auto_rotate,

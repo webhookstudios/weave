@@ -91,7 +91,7 @@ impl Default for OcrPrefs {
             language: "en".to_string(),
             engine: "ocrs".to_string(),
             output_mode: "searchable".to_string(),
-            skip_text_pages: true,
+            skip_text_pages: false,
             auto_rotate: false,
             deskew: false,
             denoise: false,
@@ -153,7 +153,7 @@ impl Default for Settings {
             assistant_model: String::new(),
             assistant_address: String::new(),
             assistant_auto: false,
-            lock_fill_sign_on_save: false,
+            lock_fill_sign_on_save: true,
         }
     }
 }

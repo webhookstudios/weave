@@ -681,7 +681,10 @@ fn show_watermark(
             });
             ui.horizontal(|ui| {
                 ui.label("Opacity:");
-                ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
+                ui.scope(|ui| {
+                    ui.spacing_mut().interact_size.y = 16.0;
+                    ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
+                });
             });
             ui.horizontal(|ui| {
                 ui.label("Rotation:");
@@ -857,7 +860,10 @@ fn show_background(app: &mut WeaveApp, ctx: &egui::Context, mut color: [f32; 3],
             });
             ui.horizontal(|ui| {
                 ui.label("Opacity:");
-                ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
+                ui.scope(|ui| {
+                    ui.spacing_mut().interact_size.y = 16.0;
+                    ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
+                });
             });
             ui.horizontal(|ui| {
                 if sedge_kit::suggested_button(ui, "Apply").clicked() {
@@ -1103,11 +1109,16 @@ fn show_compare(
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-        .max_width(460.0)
+        .default_width(470.0)
+        .min_width(440.0)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut other_path).hint_text("Second PDF to compare against").desired_width(310.0));
-                if ui.button("Browse…").clicked()
+                let te_w = (ui.available_width() - 96.0).max(180.0);
+                ui.add(egui::TextEdit::singleline(&mut other_path).hint_text("Second PDF to compare against").desired_width(te_w));
+                let browse_btn = egui::Button::new("Browse…")
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(Vec2::new(84.0, 26.0));
+                if ui.add(browse_btn).clicked()
                     && let Some(f) = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).pick_file()
                 {
                     other_path = f.to_string_lossy().into_owned();
@@ -1285,7 +1296,7 @@ fn show_preflight(
             refresh = true;
         }
         if auto_tag {
-            app.apply_edit(id, Edit::AutoTagText);
+            app.apply_edit(id, Edit::AutoTagDocument);
             refresh = true;
         }
         if rm_pdfa {

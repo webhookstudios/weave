@@ -277,6 +277,7 @@ impl Edit {
             Edit::ConvertColours { .. } => Label::of("Convert colours"),
             Edit::EditAttachmentDescription { .. } => Label::of("Edit attachment description"),
             Edit::AutoTagText => Label::of("Automatically tag text"),
+            Edit::AutoTagDocument => Label::of("Automatically tag PDF"),
             Edit::SetAltText { .. } => Label::of("Set alternate text"),
             Edit::AutoTagFormFields => Label::of("Tag form fields"),
             Edit::SetTagProperty { .. } => Label::of("Change tag properties"),

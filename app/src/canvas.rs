@@ -34,6 +34,7 @@ struct CanvasOps {
     toast: Option<(String, bool)>,
     jump_page: Option<usize>,
     new_tool: Option<ActiveTool>,
+    select_newest_annot_on_page: Option<usize>,
 }
 
 pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
@@ -74,16 +75,29 @@ pub fn show(app: &mut WeaveApp, ui: &mut Ui) {
 }
 
 fn handle_zoom_wheel(app: &mut WeaveApp, tab_idx: usize, ui: &Ui) {
-    let delta = ui.input(|i| {
-        if i.modifiers.ctrl || i.modifiers.command {
-            i.smooth_scroll_delta.y
+    let (z_delta, ctrl_scroll) = ui.input(|i| {
+        let ctrl = i.modifiers.ctrl || i.modifiers.command;
+        let wheel = if ctrl {
+            i.raw
+                .events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::MouseWheel { delta, .. } => Some(delta.y),
+                    _ => None,
+                })
+                .sum::<f32>()
         } else {
             0.0
-        }
+        };
+        (i.zoom_delta(), wheel)
     });
-    if delta.abs() > 0.5 {
-        let tab = &mut app.tabs[tab_idx];
-        let factor = if delta > 0.0 { 1.08 } else { 1.0 / 1.08 };
+    let tab = &mut app.tabs[tab_idx];
+    if (z_delta - 1.0).abs() > 0.001 {
+        let next = (tab.zoom * z_delta).clamp(0.25, 4.0);
+        tab.zoom_mode = ZoomMode::Custom(next);
+        tab.zoom = next;
+    } else if ctrl_scroll.abs() > 0.01 {
+        let factor = if ctrl_scroll > 0.0 { 1.08 } else { 1.0 / 1.08 };
         let next = (tab.zoom * factor).clamp(0.25, 4.0);
         tab.zoom_mode = ZoomMode::Custom(next);
         tab.zoom = next;
@@ -133,7 +147,10 @@ fn show_page_scroll(
     let view_rot = app.tabs[tab_idx].view_rotation;
     let p = app.palette;
 
-    let scroll = egui::ScrollArea::both().id_salt(("weave_canvas", doc_id));
+    let ctrl_held = ui.input(|i| i.modifiers.ctrl || i.modifiers.command);
+    let scroll = egui::ScrollArea::both()
+        .id_salt(("weave_canvas", doc_id))
+        .scroll(!ctrl_held);
     let out = scroll.show(ui, |ui| {
         let avail_w = ui.available_width();
         let viewport_rect = ui.clip_rect();
@@ -205,7 +222,11 @@ fn show_facing_scroll(
         }
     }
 
-    egui::ScrollArea::both().id_salt(("weave_facing", doc_id)).show(ui, |ui| {
+    let ctrl_held = ui.input(|i| i.modifiers.ctrl || i.modifiers.command);
+    egui::ScrollArea::both()
+        .id_salt(("weave_facing", doc_id))
+        .scroll(!ctrl_held)
+        .show(ui, |ui| {
         let avail_w = ui.available_width();
         ui.vertical(|ui| {
             ui.add_space(14.0);
@@ -312,7 +333,182 @@ fn draw_single_page(
     draw_selection_overlay(app, tab_idx, page, rect, zoom, page_text.as_deref(), ui);
     draw_form_overlays(app, tab_idx, page, &info, rect, ops, ui);
     draw_edit_overlays(app, tab_idx, &pdx, ops, ui);
+    draw_movable_annots(app, tab_idx, &pdx, ops, ui);
     handle_page_input(app, tab_idx, &pdx, page_text.as_deref(), ops, ui);
+}
+
+fn draw_movable_annots(
+    app: &mut WeaveApp,
+    tab_idx: usize,
+    pdx: &PageDrawCtx<'_>,
+    ops: &mut CanvasOps,
+    ui: &mut Ui,
+) {
+    let interactive = matches!(
+        app.tool,
+        ActiveTool::SelectText
+            | ActiveTool::QuickSign(_)
+            | ActiveTool::FillMark(_)
+            | ActiveTool::FillDate
+            | ActiveTool::Stamp(_)
+            | ActiveTool::EditContent
+    );
+    if !interactive {
+        return;
+    }
+    let (page, info, rect, zoom) = (pdx.page, pdx.info, pdx.rect, pdx.zoom);
+    let doc_id = app.tabs[tab_idx].doc_id;
+    let Some(doc) = app.session.get(doc_id) else { return };
+    if !doc.allows_annotation() {
+        return;
+    }
+    let items: Vec<(usize, [f64; 4])> = doc
+        .info
+        .annotations
+        .iter()
+        .filter(|a| {
+            a.page == page
+                && !a.grouped
+                && matches!(
+                    a.subtype.as_str(),
+                    "Stamp" | "Ink" | "FreeText" | "Text" | "Square" | "Circle" | "Line" | "PolyLine" | "Polygon"
+                )
+        })
+        .map(|a| (a.index, a.rect.map(f64::from)))
+        .collect();
+
+    let accent = app.palette.accent;
+    for (idx, urect) in items {
+        let sr = user_rect_to_screen(info, rect, urect);
+        let hit = sr.expand(4.0);
+        let selected = app.tabs[tab_idx].selected_annot == Some((page, idx));
+
+        if selected {
+            draw_selected_annot_controls(app, tab_idx, doc_id, pdx, idx, urect, sr, ops, ui);
+        }
+
+        let resp = ui.interact(hit, ui.make_persistent_id(("mv_annot", doc_id, page, idx)), Sense::click_and_drag());
+        if resp.hovered() && !resp.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            if !selected {
+                ui.painter().rect_stroke(
+                    sr,
+                    CornerRadius::same(2),
+                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 140)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+        if resp.clicked() {
+            app.tabs[tab_idx].selected_annot = Some((page, idx));
+            app.tabs[tab_idx].text_selection = None;
+        }
+        if resp.drag_started()
+            && let Some(pos) = resp.interact_pointer_pos()
+        {
+            app.tabs[tab_idx].selected_annot = Some((page, idx));
+            app.tabs[tab_idx].text_selection = None;
+            app.tabs[tab_idx].drag_state = Some(CanvasDrag::MoveAnnot {
+                page,
+                index: idx,
+                start_screen: [pos.x, pos.y],
+                cur_screen: [pos.x, pos.y],
+            });
+        }
+        if resp.dragged()
+            && let Some(pos) = resp.interact_pointer_pos()
+            && let Some(CanvasDrag::MoveAnnot { page: dp, index: di, cur_screen, start_screen, .. }) = &mut app.tabs[tab_idx].drag_state
+            && *dp == page
+            && *di == idx
+        {
+            *cur_screen = [pos.x, pos.y];
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            let preview = sr.translate(Vec2::new(pos.x - start_screen[0], pos.y - start_screen[1]));
+            ui.painter().rect_stroke(preview, CornerRadius::same(2), Stroke::new(1.5, accent), egui::StrokeKind::Outside);
+        }
+        if resp.drag_stopped()
+            && matches!(app.tabs[tab_idx].drag_state, Some(CanvasDrag::MoveAnnot { page: dp, index: di, .. }) if dp == page && di == idx)
+            && let Some(CanvasDrag::MoveAnnot { start_screen, cur_screen, .. }) = app.tabs[tab_idx].drag_state.take()
+        {
+            let a = screen_to_user(info, rect, zoom, Pos2::new(start_screen[0], start_screen[1]));
+            let b = screen_to_user(info, rect, zoom, Pos2::new(cur_screen[0], cur_screen[1]));
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            if dx.abs() > 0.5 || dy.abs() > 0.5 {
+                ops.pending_edit = Some(Edit::MoveAnnotation { page, index: idx, dx, dy });
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_selected_annot_controls(
+    app: &mut WeaveApp,
+    tab_idx: usize,
+    doc_id: weave_engine::DocId,
+    pdx: &PageDrawCtx<'_>,
+    idx: usize,
+    urect: [f64; 4],
+    sr: Rect,
+    ops: &mut CanvasOps,
+    ui: &mut Ui,
+) {
+    let (page, info, rect, zoom) = (pdx.page, pdx.info, pdx.rect, pdx.zoom);
+    let accent = app.palette.accent;
+    ui.painter().rect_stroke(sr, CornerRadius::same(2), Stroke::new(1.6, accent), egui::StrokeKind::Outside);
+
+    let del_rect = Rect::from_center_size(Pos2::new(sr.right(), sr.top()), Vec2::splat(16.0));
+    let del_resp = ui.interact(del_rect, ui.make_persistent_id(("del_annot", doc_id, page, idx)), Sense::click());
+    ui.painter().circle_filled(del_rect.center(), 8.0, Color32::from_rgb(205, 52, 52));
+    ui.painter().text(del_rect.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(12.0), Color32::WHITE);
+    if del_resp.on_hover_text("Delete mark (Del)").clicked() {
+        app.tabs[tab_idx].selected_annot = None;
+        ops.pending_edit = Some(Edit::DeleteAnnotation { page, index: idx });
+        return;
+    }
+
+    let handle_rect = Rect::from_center_size(sr.right_bottom(), Vec2::splat(11.0));
+    let r_resp = ui.interact(handle_rect, ui.make_persistent_id(("rsz_annot", doc_id, page, idx)), Sense::drag());
+    ui.painter().rect_filled(handle_rect, CornerRadius::same(2), accent);
+    if r_resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+    }
+    if r_resp.drag_started()
+        && let Some(pos) = r_resp.interact_pointer_pos()
+    {
+        app.tabs[tab_idx].drag_state = Some(CanvasDrag::ResizeAnnot {
+            page,
+            index: idx,
+            orig_rect: urect,
+            start_screen: [pos.x, pos.y],
+            cur_screen: [pos.x, pos.y],
+        });
+    }
+    if r_resp.dragged()
+        && let Some(pos) = r_resp.interact_pointer_pos()
+        && let Some(CanvasDrag::ResizeAnnot { page: dp, index: di, cur_screen, .. }) = &mut app.tabs[tab_idx].drag_state
+        && *dp == page
+        && *di == idx
+    {
+        *cur_screen = [pos.x, pos.y];
+        let preview = Rect::from_min_max(sr.left_top(), Pos2::new((pos.x).max(sr.left() + 14.0), (pos.y).max(sr.top() + 10.0)));
+        ui.painter().rect_stroke(preview, CornerRadius::same(2), Stroke::new(1.5, accent), egui::StrokeKind::Outside);
+    }
+    if r_resp.drag_stopped()
+        && matches!(app.tabs[tab_idx].drag_state, Some(CanvasDrag::ResizeAnnot { page: dp, index: di, .. }) if dp == page && di == idx)
+        && let Some(CanvasDrag::ResizeAnnot { orig_rect, start_screen, cur_screen, .. }) = app.tabs[tab_idx].drag_state.take()
+    {
+        let a = screen_to_user(info, rect, zoom, Pos2::new(start_screen[0], start_screen[1]));
+        let b = screen_to_user(info, rect, zoom, Pos2::new(cur_screen[0], cur_screen[1]));
+        let min_x = orig_rect[0];
+        let max_y = orig_rect[3];
+        let new_x1 = (orig_rect[2] + (b[0] - a[0])).max(min_x + 18.0);
+        let new_y0 = (orig_rect[1] + (b[1] - a[1])).min(max_y - 12.0);
+        ops.pending_edit = Some(Edit::ResizeAnnotation {
+            page,
+            index: idx,
+            rect: [min_x, new_y0, new_x1, max_y],
+        });
+    }
 }
 
 fn draw_search_overlays(
@@ -419,8 +615,12 @@ fn draw_form_overlays(
                     }
                     FieldKind::Signature => {
                         ops.open_modal = Some(ModalState::DigitalSign {
+                            mode: crate::state::SignMode::Normal,
                             page,
                             rect: Some(widget.rect),
+                            selected_sig: app.settings.saved_signatures.first().map(|s| s.id),
+                            quick_text: app.settings.author_name.clone(),
+                            lock_into_page: app.settings.lock_fill_sign_on_save,
                             p12_path: String::new(),
                             password: String::new(),
                             reason: "Approval".into(),
@@ -941,6 +1141,7 @@ fn finish_drag(
             let r = [p0[0].min(p1[0]), p0[1].min(p1[1]), p0[0].max(p1[0]), p0[1].max(p1[1])];
             commit_box_tool(app, page, p0, p1, r, ops);
         }
+        CanvasDrag::MoveAnnot { .. } | CanvasDrag::ResizeAnnot { .. } => {}
     }
 }
 
@@ -1049,8 +1250,12 @@ fn commit_box_tool(app: &WeaveApp, page: usize, p0: [f64; 2], p1: [f64; 2], r: [
         }
         ActiveTool::DigitalSignArea => {
             ops.open_modal = Some(ModalState::DigitalSign {
+                mode: crate::state::SignMode::Certificate,
                 page,
                 rect: Some(r),
+                selected_sig: app.settings.saved_signatures.first().map(|s| s.id),
+                quick_text: app.settings.author_name.clone(),
+                lock_into_page: app.settings.lock_fill_sign_on_save,
                 p12_path: String::new(),
                 password: String::new(),
                 reason: "Approval".into(),
@@ -1135,20 +1340,36 @@ fn place_quicksign(app: &WeaveApp, page: usize, info: &PageInfo, user_pt: [f64; 
         }
         SignaturePayload::Image { png_base64, width, height } => {
             if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(png_base64) {
-                let aspect = (*height as f64 / (*width).max(1) as f64).clamp(0.15, 2.0);
-                let w = 140.0;
-                let h = w * aspect;
-                let view = info.user_to_view(user_pt[0] as f32, user_pt[1] as f32);
-                let y_disp = f64::from(info.height - view[1]);
-                let x_disp = f64::from(view[0]);
-                ops.pending_edit = Some(Edit::AddImage {
-                    page,
-                    rect: Some([x_disp - w / 2.0, y_disp - h / 2.0, x_disp + w / 2.0, y_disp + h / 2.0]),
-                    name: "signature.png".into(),
-                    bytes: Arc::new(bytes),
-                });
+                if let Ok(sig_img) = weave_engine::SignatureImage::from_bytes(&bytes)
+                    && let Some(edit) = sig_img.edit(page, info, user_pt, sig.is_initials, &author)
+                {
+                    ops.pending_edit = Some(edit);
+                } else {
+                    let aspect = (*height as f64 / (*width).max(1) as f64).clamp(0.15, 2.0);
+                    let w = 140.0;
+                    let h = w * aspect;
+                    let rect = [user_pt[0], user_pt[1] - h * 0.5, user_pt[0] + w, user_pt[1] + h * 0.5];
+                    let file = weave_engine::MarkFile {
+                        name: "signature.png".into(),
+                        bytes: Arc::new(bytes),
+                        page: 0,
+                    };
+                    ops.pending_edit = Some(Edit::AddCustomStamp {
+                        page,
+                        rect,
+                        name: if sig.is_initials { "Initials" } else { "Signature" }.into(),
+                        file,
+                        author,
+                        line: None,
+                    });
+                }
             }
         }
+    }
+    if ops.pending_edit.is_some() {
+        ops.new_tool = Some(ActiveTool::SelectText);
+        ops.select_newest_annot_on_page = Some(page);
+        ops.toast = Some(("Signature placed — drag to reposition, or Save to lock in".into(), false));
     }
     let _ = text_box_at;
 }
@@ -1159,8 +1380,13 @@ fn apply_canvas_ops(app: &mut WeaveApp, tab_idx: usize, ops: CanvasOps, ui: &Ui)
         ui.ctx().copy_text(txt);
         app.toast("Copied selected text", false);
     }
-    if let Some(edit) = ops.pending_edit {
-        app.apply_edit(doc_id, edit);
+    if let Some(edit) = ops.pending_edit
+        && app.apply_edit(doc_id, edit)
+        && let Some(pg) = ops.select_newest_annot_on_page
+        && let Some(doc) = app.session.get(doc_id)
+        && let Some(last) = doc.info.annotations.iter().filter(|a| a.page == pg).map(|a| a.index).max()
+    {
+        app.tabs[tab_idx].selected_annot = Some((pg, last));
     }
     if let Some(modal) = ops.open_modal {
         app.modal = Some(modal);

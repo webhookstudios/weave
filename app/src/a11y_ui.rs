@@ -157,7 +157,7 @@ fn action_for_rule(rule: Rule) -> A11yAction {
     match rule {
         Rule::Title | Rule::TabOrder => A11yAction::AutoFix(rule),
         Rule::PrimaryLanguage => A11yAction::OpenWizard,
-        Rule::TaggedPdf | Rule::TaggedContent => A11yAction::ApplyEdit(Box::new(Edit::AutoTagText)),
+        Rule::TaggedPdf | Rule::TaggedContent => A11yAction::ApplyEdit(Box::new(Edit::AutoTagDocument)),
         Rule::TaggedFormFields => A11yAction::ApplyEdit(Box::new(Edit::AutoTagFormFields)),
         Rule::ImageOnly => A11yAction::OpenOcr,
         Rule::FiguresAltText => A11yAction::OpenAltText,
@@ -211,11 +211,15 @@ pub fn show_tags_sidebar(app: &mut WeaveApp, ui: &mut Ui) {
 
     ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(modify, egui::Button::new("Auto-Tag")).clicked() {
-            app.apply_edit(doc_id, Edit::AutoTagText);
+            if app.apply_edit(doc_id, Edit::AutoTagDocument) {
+                app.run_a11y_check();
+            }
             return;
         }
         if ui.add_enabled(modify, egui::Button::new("Tag Forms")).clicked() {
-            app.apply_edit(doc_id, Edit::AutoTagFormFields);
+            if app.apply_edit(doc_id, Edit::AutoTagFormFields) {
+                app.run_a11y_check();
+            }
             return;
         }
         if ui.add_enabled(modify, egui::Button::new("Alt Text…")).clicked() {
@@ -543,8 +547,8 @@ pub fn show_make_accessible_modal(app: &mut WeaveApp, ctx: &egui::Context) {
         {
             applied.push("language");
         }
-        if autotag_text && app.apply_edit(id, Edit::AutoTagText) {
-            applied.push("text tags");
+        if autotag_text && app.apply_edit(id, Edit::AutoTagDocument) {
+            applied.push("document tags");
         }
         if autotag_forms && app.apply_edit(id, Edit::AutoTagFormFields) {
             applied.push("form tags");
@@ -654,7 +658,7 @@ pub fn show_alt_text_modal(app: &mut WeaveApp, ctx: &egui::Context) {
         });
 
     if auto_tag {
-        app.apply_edit(doc_id, Edit::AutoTagText);
+        app.apply_edit(doc_id, Edit::AutoTagDocument);
     } else if save && let Some(fig) = figs.get(index) {
         let alt = non_empty(&draft);
         app.apply_edit(doc_id, Edit::SetAltText { figure: fig.obj.num, alt });

@@ -417,6 +417,8 @@ pub enum Edit {
     },
     /// Build a tagged structure tree for an untagged, text-only document.
     AutoTagText,
+    /// Build a complete structure tree for real-world PDFs (text, figures, artifacts, and form fields).
+    AutoTagDocument,
     /// Add alternate text: set (or clear, with `None`) a figure's alternate text. `figure` is
     /// the figure element's object number (from `Document::figures`).
     SetAltText {

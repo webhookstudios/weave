@@ -4,6 +4,7 @@ use egui::{Color32, Context, CornerRadius, Key, Margin, RichText, Stroke, Vec2};
 
 use crate::settings::{SidebarTab, ViewMode, ZoomMode};
 use crate::state::{ActiveTool, WeaveApp};
+use weave_engine::Edit;
 
 pub const APP_ID: &str = "io.github.webhookstudios.Weave";
 
@@ -113,7 +114,40 @@ fn handle_shortcuts(app: &mut WeaveApp, ctx: &Context) {
         if app.modal.is_some() {
             app.modal = None;
         } else {
+            if let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i)) {
+                tab.selected_annot = None;
+            }
             app.tool = ActiveTool::SelectText;
+        }
+    } else if let Some((page, index)) = app.active_tab.and_then(|i| app.tabs.get(i)).and_then(|t| t.selected_annot)
+        && let Some(doc_id) = app.active_doc_id()
+    {
+        if ctx.input(|i| i.key_pressed(Key::Delete) || i.key_pressed(Key::Backspace)) {
+            if app.apply_edit(doc_id, Edit::DeleteAnnotation { page, index })
+                && let Some(tab) = app.active_tab.and_then(|i| app.tabs.get_mut(i))
+            {
+                tab.selected_annot = None;
+            }
+        } else {
+            let step = if shift { 10.0 } else { 2.0 };
+            let (dx, dy) = ctx.input(|i| {
+                if i.key_pressed(Key::ArrowLeft) {
+                    (-step, 0.0)
+                } else if i.key_pressed(Key::ArrowRight) {
+                    (step, 0.0)
+                } else if i.key_pressed(Key::ArrowUp) {
+                    (0.0, step)
+                } else if i.key_pressed(Key::ArrowDown) {
+                    (0.0, -step)
+                } else {
+                    (0.0, 0.0)
+                }
+            });
+            if (dx != 0.0 || dy != 0.0)
+                && app.apply_edit(doc_id, Edit::MoveAnnotation { page, index, dx, dy })
+            {
+                ctx.request_repaint();
+            }
         }
     }
 }

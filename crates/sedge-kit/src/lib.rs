@@ -216,6 +216,7 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
     style.spacing.button_padding = Vec2::new(12.0, 6.0);
     style.spacing.interact_size.y = 28.0;
     style.spacing.slider_width = 112.0;
+    style.spacing.slider_rail_height = 5.0;
     style.spacing.menu_margin = Margin::same(8);
     style.spacing.scroll.floating = true;
     style.spacing.scroll.bar_width = 8.0;

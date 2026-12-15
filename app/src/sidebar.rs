@@ -53,7 +53,7 @@ fn show_rail(app: &mut WeaveApp, ui: &mut Ui) {
                     (SidebarTab::Pages, icons::SQUARES_FOUR, "Pages thumbnails"),
                     (SidebarTab::Bookmarks, icons::BOOKMARK_SIMPLE, "Bookmarks outline"),
                     (SidebarTab::Comments, icons::CHAT_TEARDROP_TEXT, "Comments & annotations"),
-                    (SidebarTab::Signatures, icons::SEAL_CHECK, "Digital signatures"),
+                    (SidebarTab::Signatures, icons::SEAL_CHECK, "Secure Digital Signing & validation"),
                     (SidebarTab::Attachments, icons::PAPERCLIP, "Embedded attachments"),
                     (SidebarTab::Layers, icons::STACK, "Document layers"),
                     (SidebarTab::Search, icons::MAGNIFYING_GLASS, "Search text"),
@@ -121,7 +121,7 @@ fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
                 SidebarTab::Pages => "Pages",
                 SidebarTab::Bookmarks => "Bookmarks",
                 SidebarTab::Comments => "Comments",
-                SidebarTab::Signatures => "Signatures",
+                SidebarTab::Signatures => "Secure Digital Signing",
                 SidebarTab::Attachments => "Attachments",
                 SidebarTab::Layers => "Layers",
                 SidebarTab::Search => "Search",
@@ -140,7 +140,10 @@ fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
             });
             ui.separator();
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().id_salt("weave_sidebar_scroll").show(ui, |ui| match app.sidebar_tab {
+            let max_w = (ui.available_width() - 8.0).max(160.0);
+            egui::ScrollArea::vertical().id_salt("weave_sidebar_scroll").show(ui, |ui| {
+                ui.set_max_width(max_w);
+                match app.sidebar_tab {
                 SidebarTab::Tools => crate::tools_ui::show_tools_sidebar(app, ui),
                 SidebarTab::FillSign => crate::tools_ui::show_fill_sign_sidebar(app, ui),
                 SidebarTab::Forms => crate::tools_ui::show_forms_sidebar(app, ui),
@@ -153,6 +156,7 @@ fn show_pane(app: &mut WeaveApp, ui: &mut Ui) {
                 SidebarTab::Search => show_search_panel(app, ui),
                 SidebarTab::Accessibility => crate::a11y_ui::show_a11y_sidebar(app, ui),
                 SidebarTab::Tags => crate::a11y_ui::show_tags_sidebar(app, ui),
+                }
             });
         });
     let w = resp.response.rect.width();
@@ -537,12 +541,16 @@ fn show_signatures_panel(app: &mut WeaveApp, ui: &mut Ui) {
 
     ui.horizontal(|ui| {
         if ui
-            .add_enabled(modify, egui::Button::new(format!("{} Sign Document", icons::SHIELD_CHECK)))
+            .add_enabled(modify, egui::Button::new(format!("{} Secure Digital Sign…", icons::SHIELD_CHECK)))
             .clicked()
         {
             app.modal = Some(ModalState::DigitalSign {
+                mode: crate::state::SignMode::Certificate,
                 page: cur_page,
                 rect: Some([72.0, 72.0, 272.0, 142.0]),
+                selected_sig: app.settings.saved_signatures.first().map(|s| s.id),
+                quick_text: app.settings.author_name.clone(),
+                lock_into_page: false,
                 p12_path: String::new(),
                 password: String::new(),
                 reason: "Approval".into(),

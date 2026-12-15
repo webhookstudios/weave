@@ -149,6 +149,7 @@ pub(crate) fn check_permission(edit: &Edit, p: &weave_cos::Permissions) -> Resul
         | Edit::ConvertColours { .. }
         | Edit::EditAttachmentDescription { .. }
         | Edit::AutoTagText
+        | Edit::AutoTagDocument
         | Edit::SetAltText { .. }
         | Edit::AutoTagFormFields
         | Edit::SetTagProperty { .. }
@@ -891,6 +892,9 @@ pub(crate) fn run_edit(doc: &mut weave_cos::Document, edit: &Edit, cx: &mut Edit
         Edit::SetInitialView(v) => weave_organize::set_initial_view(doc, v)?,
         Edit::AutoTagText => {
             a11y::autotag_text(doc).map_err(|e| EditError::Accessibility(e.to_string()))?;
+        }
+        Edit::AutoTagDocument => {
+            a11y::autotag_document(doc).map_err(|e| EditError::Accessibility(e.to_string()))?;
         }
         Edit::SetAltText { figure, alt } => {
             let r = weave_cos::ObjRef::new(*figure, doc.generation(*figure));
