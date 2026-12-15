@@ -18,14 +18,17 @@ jobs:
       - name: Self check
         run: target\release\weave.exe --self-check
       - name: Build Inno Setup installer
-        shell: cmd
+        shell: pwsh
         run: |
-          for /f "tokens=3 delims= " %%v in ('findstr /r "^version = " Cargo.toml') do set VER=%%~v
-          iscc /DAppVersion=%VER% packaging\windows\weave.iss
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" packaging\windows\weave.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: weave-windows-x64
-          path: dist\Weave-*-windows-x64-setup.exe
+          path: dist/Weave-*-windows-x64-setup.exe
 
   macos:
     runs-on: macos-latest
@@ -37,8 +40,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build universal DMG
         run: ./packaging/macos/build.sh
-      - name: Smoke check
-        run: target/aarch64-apple-darwin/release/weave --self-check
+      - name: Verify universal bundle & smoke check
+        run: |
+          archs="$(lipo -archs "target/macos/Weave.app/Contents/MacOS/weave")"
+          echo "weave: $archs"
+          echo "$archs" | grep -q arm64
+          echo "$archs" | grep -q x86_64
+          target/aarch64-apple-darwin/release/weave --self-check
       - uses: actions/upload-artifact@v4
         with:
           name: weave-macos-universal
@@ -74,11 +82,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/**/*
-          generate_release_notes: true
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l files
+          test "$(ls files/*.deb files/*.dmg files/*-windows-x64-setup.exe | wc -l)" -eq 3
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --latest \
+            --title "Weave ${GITHUB_REF_NAME#v}" --notes-file RELEASE-NOTES.md

@@ -23,15 +23,10 @@ chmod +x "$APP/Contents/MacOS/weave"
 
 ICONSET="target/macos/Weave.iconset"
 rm -rf "$ICONSET" && mkdir -p "$ICONSET"
-cp packaging/icons/32x32.png "$ICONSET/icon_16x16@2x.png"
-cp packaging/icons/32x32.png "$ICONSET/icon_32x32.png"
-cp packaging/icons/64x64.png "$ICONSET/icon_32x32@2x.png"
-cp packaging/icons/128x128.png "$ICONSET/icon_128x128.png"
-cp packaging/icons/256x256.png "$ICONSET/icon_128x128@2x.png"
-cp packaging/icons/256x256.png "$ICONSET/icon_256x256.png"
-cp packaging/icons/512x512.png "$ICONSET/icon_256x256@2x.png"
-cp packaging/icons/512x512.png "$ICONSET/icon_512x512.png"
-cp packaging/icons/1024x1024.png "$ICONSET/icon_512x512@2x.png"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" packaging/icons/1024x1024.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size * 2))" "$((size * 2))" packaging/icons/1024x1024.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Weave.icns"
 
 cat >"$APP/Contents/Info.plist" <<EOF
@@ -61,6 +56,9 @@ cat >"$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+
+plutil -lint "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP"
 
 rm -rf target/macos/dmg
 mkdir -p target/macos/dmg
