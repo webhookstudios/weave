@@ -108,6 +108,8 @@ pub struct Settings {
     pub theme: String,
     pub scheme: String,
     pub accent: String,
+    /// The switch's old home, read once when moving to webhookstudios/apps/<id>.json; the
+    /// shared theme's follower keeps it now.
     pub apply_to_all: bool,
     pub ribbon_collapsed: bool,
     pub sidebar_open: bool,
@@ -190,31 +192,7 @@ impl Settings {
             .ok()
             .and_then(|raw| serde_json::from_str::<Self>(&raw).ok())
             .unwrap_or_default();
-        s.sync_from_shared();
         s
-    }
-
-    pub fn sync_from_shared(&mut self) {
-        if self.apply_to_all
-            && let Some(shared) = sedge_kit::SharedTheme::load()
-            && shared.apply_to_all
-        {
-            self.theme = shared.theme;
-            self.scheme = shared.scheme;
-            self.accent = shared.accent;
-        }
-    }
-
-    pub fn push_to_shared(&self) {
-        if self.apply_to_all {
-            let shared = sedge_kit::SharedTheme {
-                theme: self.theme.clone(),
-                scheme: self.scheme.clone(),
-                accent: self.accent.clone(),
-                apply_to_all: true,
-            };
-            shared.save();
-        }
     }
 
     pub fn save(&self, path: &Path) {
@@ -224,7 +202,6 @@ impl Settings {
         if let Ok(json) = serde_json::to_string_pretty(self) {
             let _ = fs::write(path, json);
         }
-        self.push_to_shared();
     }
 
     pub fn record_recent(&mut self, path: &Path, now_secs: i64) {

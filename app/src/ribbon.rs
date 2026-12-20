@@ -213,13 +213,8 @@ fn show_theme_button(app: &mut WeaveApp, ctx: &egui::Context, ui: &mut Ui) {
         Popup::toggle_id(ctx, popup_id);
     }
     Popup::from_toggle_button_response(&resp).id(popup_id).show(|ui| {
-        let change = sedge_kit::theme_picker_with_shared(
-            ui,
-            &mut app.settings.theme,
-            &mut app.settings.scheme,
-            &mut app.settings.accent,
-            &mut app.settings.apply_to_all,
-        );
+        let s = &mut app.settings;
+        let change = sedge_kit::shared::picker(ui, &mut app.follower, &mut s.theme, &mut s.scheme, &mut s.accent);
         if change.changed {
             app.apply_theme(ctx);
         }

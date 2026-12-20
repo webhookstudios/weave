@@ -703,12 +703,20 @@ pub struct WeaveApp {
     pub quit_confirmed: bool,
     pub measure_scale: weave_engine::measure::Scale,
     pub pending_tool: Option<ToolLaunch>,
+    /// Keeps Weave in the shared Sedge look (webhookstudios/theme.json).
+    pub follower: sedge_kit::shared::Follower,
 }
 
 impl WeaveApp {
     pub fn new(cc: &eframe::CreationContext<'_>, initial_files: Vec<PathBuf>) -> Self {
         let paths = Paths::get();
-        let settings = Settings::load(&paths.config);
+        let existed = paths.config.exists();
+        let mut settings = Settings::load(&paths.config);
+        const ID: &str = "io.github.webhookstudios.Weave";
+        if !settings.apply_to_all && sedge_kit::shared::load_follow(ID).is_none() {
+            sedge_kit::shared::save_follow(ID, "Weave", false); // turned off in an older Weave
+        }
+        let follower = sedge_kit::shared::Follower::new(ID, "Weave", &mut settings.theme, &mut settings.scheme, &mut settings.accent, existed);
         sedge_kit::install_fonts(&cc.egui_ctx);
         let system_dark = cc.egui_ctx.system_theme().is_some_and(|t| t == egui::Theme::Dark);
         let palette = Palette::resolve(&settings.theme, &settings.scheme, &settings.accent, system_dark);
@@ -745,6 +753,7 @@ impl WeaveApp {
             quit_confirmed: false,
             measure_scale: weave_engine::measure::Scale::default(),
             pending_tool: None,
+            follower,
         };
 
         for path in initial_files {

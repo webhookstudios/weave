@@ -5854,7 +5854,6 @@ dependencies = [
 name = "sedge-kit"
 version = "1.0.0"
 dependencies = [
- "dirs",
  "egui",
  "egui-phosphor",
  "serde",

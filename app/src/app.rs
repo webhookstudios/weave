@@ -13,6 +13,10 @@ impl eframe::App for WeaveApp {
         let ctx = ui.ctx().clone();
         self.now_secs_ui = ctx.input(|i| i.time);
         self.render_cache.begin_frame();
+        let s = &mut self.settings;
+        if self.follower.poll(&ctx, &mut s.theme, &mut s.scheme, &mut s.accent) {
+            self.apply_theme(&ctx);
+        }
         self.poll_jobs(&ctx);
         crate::assistant::tick(self, &ctx);
         handle_shortcuts(self, &ctx);
@@ -43,6 +47,10 @@ impl eframe::App for WeaveApp {
 
         crate::dialogs::show(self, &ctx);
         show_toasts(self, &ctx);
+        let s = &mut self.settings;
+        if sedge_kit::shared::overlays(&ctx, &mut self.follower, &mut s.theme, &mut s.scheme, &mut s.accent).changed {
+            self.apply_theme(&ctx);
+        }
         sync_active_render_pool(self, &ctx);
         handle_close_request(self, &ctx);
     }
