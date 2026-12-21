@@ -398,7 +398,7 @@ fn show_selected_tag_editor(
                     });
                 }
             });
-            if ui.add_enabled(modify, egui::Button::new("Layout Table → Blocks")).clicked() {
+            if ui.add_enabled(modify, egui::Button::new("Layout Table to Blocks")).clicked() {
                 pending_edit = Some(Edit::LayoutTableToBlocks { object: tag.object });
             }
         }
@@ -639,10 +639,10 @@ pub fn show_alt_text_modal(app: &mut WeaveApp, ctx: &egui::Context) {
             );
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(index > 0, egui::Button::new("◀ Prev")).clicked() {
+                if ui.add_enabled(index > 0, egui::Button::new(format!("{} Prev", sedge_kit::icons::CARET_LEFT))).clicked() {
                     next_idx = Some(index - 1);
                 }
-                if ui.add_enabled(index + 1 < figs.len(), egui::Button::new("Next ▶")).clicked() {
+                if ui.add_enabled(index + 1 < figs.len(), egui::Button::new(format!("Next {}", sedge_kit::icons::CARET_RIGHT))).clicked() {
                     next_idx = Some(index + 1);
                 }
                 if sedge_kit::suggested_button(ui, "Save Alt Text").clicked() {

@@ -93,14 +93,14 @@ fn show_toolbar(app: &mut WeaveApp, tab_idx: usize, page_count: usize, assemble:
                     },
                 );
             }
-            if ui.add_enabled(assemble && has_sel && selected[0] > 0, egui::Button::new("Move ◀")).clicked() {
+            if ui.add_enabled(assemble && has_sel && selected[0] > 0, egui::Button::new(format!("Move {}", icons::CARET_LEFT))).clicked() {
                 let to = selected[0] - 1;
                 app.apply_edit(doc_id, Edit::MovePages { pages: selected.clone(), to });
             }
             if ui
                 .add_enabled(
                     assemble && has_sel && selected.last().is_some_and(|&p| p + 1 < page_count),
-                    egui::Button::new("Move ▶"),
+                    egui::Button::new(format!("Move {}", icons::CARET_RIGHT)),
                 )
                 .clicked()
                 && let Some(&last) = selected.last()
@@ -265,14 +265,14 @@ fn show_grid(
                         }
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            if assemble && idx > 0 && ui.small_button("◀").on_hover_text("Move earlier").clicked() {
+                            if assemble && idx > 0 && ui.small_button(icons::CARET_LEFT).on_hover_text("Move earlier").clicked() {
                                 pending_edit = Some(Edit::MovePages {
                                     pages: vec![idx],
                                     to: idx - 1,
                                 });
                             }
                             ui.label(RichText::new(format!("Page {label}")).size(12.0).color(if selected { p.accent } else { p.fg }));
-                            if assemble && idx + 1 < page_meta.len() && ui.small_button("▶").on_hover_text("Move later").clicked() {
+                            if assemble && idx + 1 < page_meta.len() && ui.small_button(icons::CARET_RIGHT).on_hover_text("Move later").clicked() {
                                 pending_edit = Some(Edit::MovePages {
                                     pages: vec![idx],
                                     to: idx + 2,

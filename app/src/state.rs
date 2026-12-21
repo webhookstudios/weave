@@ -1157,8 +1157,8 @@ impl WeaveApp {
                     log.clear();
                     for (fname, res) in results {
                         match res {
-                            Ok(steps) => log.push(format!("✓ {fname}: {}", steps.join(" → "))),
-                            Err(e) => log.push(format!("✕ {fname}: {e}")),
+                            Ok(steps) => log.push(format!("Done: {fname}: {}", steps.join(", "))),
+                            Err(e) => log.push(format!("Failed: {fname}: {e}")),
                         }
                     }
                 }

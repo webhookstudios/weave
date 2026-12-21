@@ -331,10 +331,12 @@ fn draw_single_page(
     };
     draw_search_overlays(app, tab_idx, page, rect, zoom, page_text.as_deref(), ui);
     draw_selection_overlay(app, tab_idx, page, rect, zoom, page_text.as_deref(), ui);
+    // The page-wide click area goes in first, so form fields, text blocks and
+    // movable marks registered after it sit on top and get their own clicks.
+    handle_page_input(app, tab_idx, &pdx, page_text.as_deref(), ops, ui);
     draw_form_overlays(app, tab_idx, page, &info, rect, ops, ui);
     draw_edit_overlays(app, tab_idx, &pdx, ops, ui);
     draw_movable_annots(app, tab_idx, &pdx, ops, ui);
-    handle_page_input(app, tab_idx, &pdx, page_text.as_deref(), ops, ui);
 }
 
 fn draw_movable_annots(
@@ -382,10 +384,6 @@ fn draw_movable_annots(
         let sr = user_rect_to_screen(info, rect, urect);
         let hit = sr.expand(4.0);
         let selected = app.tabs[tab_idx].selected_annot == Some((page, idx));
-
-        if selected {
-            draw_selected_annot_controls(app, tab_idx, doc_id, pdx, idx, urect, sr, ops, ui);
-        }
 
         let resp = ui.interact(hit, ui.make_persistent_id(("mv_annot", doc_id, page, idx)), Sense::click_and_drag());
         if resp.hovered() && !resp.dragged() {
@@ -436,6 +434,11 @@ fn draw_movable_annots(
             if dx.abs() > 0.5 || dy.abs() > 0.5 {
                 ops.pending_edit = Some(Edit::MoveAnnotation { page, index: idx, dx, dy });
             }
+        }
+
+        // After the move area, so the delete and resize handles win where they overlap it.
+        if selected {
+            draw_selected_annot_controls(app, tab_idx, doc_id, pdx, idx, urect, sr, ops, ui);
         }
     }
 }

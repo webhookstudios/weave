@@ -151,7 +151,7 @@ fn show_doc_tabs(app: &mut WeaveApp, ui: &mut Ui) {
                 for (i, tab) in app.tabs.iter().enumerate() {
                     let Some(doc) = app.session.get(tab.doc_id) else { continue };
                     let active = !app.backstage_open && app.active_tab == Some(i);
-                    let title = if doc.dirty { format!("● {}", doc.name) } else { doc.name.clone() };
+                    let title = if doc.dirty { format!("• {}", doc.name) } else { doc.name.clone() };
                     let short: String = title.chars().take(24).collect();
                     let bg = if active { p.view_bg } else { sedge_kit::mix(p.header_bg, p.fg, 0.04) };
                     let stroke = if active { Stroke::new(1.0, p.accent) } else { Stroke::new(1.0, p.line) };
@@ -209,10 +209,10 @@ fn show_doc_tabs(app: &mut WeaveApp, ui: &mut Ui) {
 fn show_theme_button(app: &mut WeaveApp, ctx: &egui::Context, ui: &mut Ui) {
     let resp = sedge_kit::icon_button_sized(ui, icons::PALETTE, "Appearance & Sedge themes", 17.0, true, None);
     let popup_id = Id::unique("weave_theme_popup");
-    if resp.clicked() {
-        Popup::toggle_id(ctx, popup_id);
-    }
-    Popup::from_toggle_button_response(&resp).id(popup_id).show(|ui| {
+    Popup::from_toggle_button_response(&resp)
+        .id(popup_id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
         let s = &mut app.settings;
         let change = sedge_kit::shared::picker(ui, &mut app.follower, &mut s.theme, &mut s.scheme, &mut s.accent);
         if change.changed {
