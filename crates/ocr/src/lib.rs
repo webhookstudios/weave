@@ -7,7 +7,7 @@
 //! process. `merge` combines two engines' readings (ROVER), `preprocess` cleans the raster up
 //! between rendering and recognition, and [`text_layer`] turns words placed in user space into
 //! page content: invisible text (rendering mode 3) over each word, so the page becomes a
-//! searchable image (Acrobat's "Searchable Image (Exact)": the image is left untouched).
+//! searchable image ("Searchable Image (Exact)": the image is left untouched).
 //!
 //! Visible editable output uses [`weave_fonts::TextPlan`] and optional craft-fonts glyph
 //! outlines; unsupported visible characters become `?` and are counted. The engine's invisible
