@@ -1330,7 +1330,7 @@ name = "craft-html"
 version = "0.1.0"
 source = "git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0#1546550b0d4b79b8156a1fefaac8b3b317a4aee0"
 dependencies = [
- "craft-mime 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
+ "craft-mime",
 ]
 
 [[package]]
@@ -1440,16 +1440,6 @@ dependencies = [
  "chardetng",
  "chrono",
  "craft-codepage 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
- "encoding_rs",
-]
-
-[[package]]
-name = "craft-mime"
-version = "0.1.0"
-source = "git+https://github.com/webhookstudios/craft-libs?rev=b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3#b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3"
-dependencies = [
- "chrono",
- "craft-codepage 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3)",
  "encoding_rs",
 ]
 
@@ -7673,7 +7663,6 @@ dependencies = [
  "craft-docx",
  "craft-html 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
  "craft-markdown",
- "craft-mime 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3)",
  "craft-pptx",
  "craft-rtf",
  "craft-wordmodel 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3)",
