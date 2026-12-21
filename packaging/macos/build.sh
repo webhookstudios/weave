@@ -66,5 +66,6 @@ cp -R "$APP" target/macos/dmg/
 ln -s /Applications target/macos/dmg/Applications
 
 rm -f "$OUT"
-hdiutil create -volname "Weave" -srcfolder target/macos/dmg -ov -format UDZO "$OUT"
+SIZE_MB=$(( $(du -sm target/macos/dmg | awk '{print $1}') + 64 ))
+hdiutil create -volname "Weave" -srcfolder target/macos/dmg -size "${SIZE_MB}m" -fs HFS+ -ov -format UDZO "$OUT"
 echo "Created $OUT"
