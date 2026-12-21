@@ -131,10 +131,10 @@ fn write(path: &Path, map: Map<String, Value>) {
         let _ = std::fs::create_dir_all(parent);
     }
     let tmp = path.with_extension("json.tmp");
-    if let Ok(text) = serde_json::to_string_pretty(&Value::Object(map)) {
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+    if let Ok(text) = serde_json::to_string_pretty(&Value::Object(map))
+        && std::fs::write(&tmp, text).is_ok()
+    {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 
@@ -198,7 +198,7 @@ pub fn list_apps() -> Vec<AppEntry> {
         let name = m.get("name").and_then(Value::as_str).map_or_else(|| id.rsplit('.').next().unwrap_or(&id).to_string(), str::to_string);
         out.push(AppEntry { id, name, follow: m.get("follow").and_then(Value::as_bool).unwrap_or(true) });
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out
 }
 
@@ -305,10 +305,10 @@ impl Follower {
                 f
             }
         };
-        if follow {
-            if let Some(sh) = load_shared() {
-                sh.put(theme, scheme, accent);
-            }
+        if follow
+            && let Some(sh) = load_shared()
+        {
+            sh.put(theme, scheme, accent);
         }
         Self {
             app_id: app_id.into(),
@@ -341,13 +341,12 @@ impl Follower {
         if let Some(f) = load_follow(&self.app_id) {
             self.follow = f;
         }
-        if self.follow {
-            if let Some(sh) = load_shared() {
-                if sh != Look::of(theme, scheme, accent) {
-                    sh.put(theme, scheme, accent);
-                    return true;
-                }
-            }
+        if self.follow
+            && let Some(sh) = load_shared()
+            && sh != Look::of(theme, scheme, accent)
+        {
+            sh.put(theme, scheme, accent);
+            return true;
         }
         false
     }

@@ -188,11 +188,10 @@ impl Paths {
 
 impl Settings {
     pub fn load(path: &Path) -> Self {
-        let mut s = fs::read_to_string(path)
+        fs::read_to_string(path)
             .ok()
             .and_then(|raw| serde_json::from_str::<Self>(&raw).ok())
-            .unwrap_or_default();
-        s
+            .unwrap_or_default()
     }
 
     pub fn save(&self, path: &Path) {
