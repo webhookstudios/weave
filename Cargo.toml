@@ -31,7 +31,6 @@ craft-zip = { git = "https://github.com/webhookstudios/craft-libs", version = "0
 craft-docpath = { version = "0.1.0", git = "https://github.com/webhookstudios/craft-libs", rev = "e2dc681a3" }
 craft-pdf = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "9eb02be84f21898e247daeb2af5827c9fe85a3a0", features = ["cos", "crypt", "filters", "fonts"] }
 craft-rtf = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
-craft-mime = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "b8eaa8e2f3561f9fa27fcf3b7f67ce915e93caa3" }
 craft-csv = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
 craft-xml = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "1546550b0d4b79b8156a1fefaac8b3b317a4aee0" }
 craft-image-codecs = { git = "https://github.com/webhookstudios/craft-libs", version = "0.1.0", rev = "a7c6c9d61c6b36f4aec55b044f257340083fd571" }

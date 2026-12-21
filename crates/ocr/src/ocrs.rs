@@ -75,10 +75,12 @@ impl Models {
     fn app_data_dir(win_mac: &str, unix: &str) -> Option<PathBuf> {
         #[cfg(target_os = "windows")]
         {
+            let _ = unix;
             return std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join(win_mac).join("models"));
         }
         #[cfg(target_os = "macos")]
         {
+            let _ = unix;
             return std::env::var_os("HOME")
                 .filter(|v| !v.is_empty())
                 .map(|h| PathBuf::from(h).join("Library/Application Support").join(win_mac).join("models"));
