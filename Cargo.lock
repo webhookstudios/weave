@@ -5842,7 +5842,7 @@ dependencies = [
 
 [[package]]
 name = "sedge-kit"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -7461,7 +7461,7 @@ dependencies = [
 
 [[package]]
 name = "weave"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -7504,7 +7504,7 @@ dependencies = [
 
 [[package]]
 name = "weave-a11y"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "thiserror 2.0.21",
  "weave-content",
@@ -7515,7 +7515,7 @@ dependencies = [
 
 [[package]]
 name = "weave-annot"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hayro-syntax",
  "proptest",
@@ -7528,7 +7528,7 @@ dependencies = [
 
 [[package]]
 name = "weave-audit"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "thiserror 2.0.21",
  "weave-content",
@@ -7539,11 +7539,11 @@ dependencies = [
 
 [[package]]
 name = "weave-compare"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "weave-content"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-pdf",
  "hayro-syntax",
@@ -7551,7 +7551,7 @@ dependencies = [
 
 [[package]]
 name = "weave-cos"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-pdf",
  "hayro-syntax",
@@ -7565,7 +7565,7 @@ dependencies = [
 
 [[package]]
 name = "weave-create"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-image-codecs",
  "craft-jpeg 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=e2dc681a3)",
@@ -7585,7 +7585,7 @@ dependencies = [
 
 [[package]]
 name = "weave-crypt"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-pdf",
  "proptest",
@@ -7593,7 +7593,7 @@ dependencies = [
 
 [[package]]
 name = "weave-edit"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hayro-syntax",
  "icu_segmenter",
@@ -7612,7 +7612,7 @@ dependencies = [
 
 [[package]]
 name = "weave-engine"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "chrono",
  "craft-cms 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=e2dc681a3)",
@@ -7658,7 +7658,7 @@ dependencies = [
 
 [[package]]
 name = "weave-export"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-docx",
  "craft-html 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
@@ -7674,7 +7674,7 @@ dependencies = [
 
 [[package]]
 name = "weave-filters"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-pdf",
  "proptest",
@@ -7683,7 +7683,7 @@ dependencies = [
 
 [[package]]
 name = "weave-fonts"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-pdf",
  "harfrust 0.12.0",
@@ -7694,7 +7694,7 @@ dependencies = [
 
 [[package]]
 name = "weave-forms"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hayro-syntax",
  "proptest",
@@ -7707,11 +7707,11 @@ dependencies = [
 
 [[package]]
 name = "weave-geom"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "weave-js"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "boa_engine",
  "chrono",
@@ -7719,7 +7719,7 @@ dependencies = [
 
 [[package]]
 name = "weave-measure"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -7732,14 +7732,14 @@ dependencies = [
 
 [[package]]
 name = "weave-model"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "weave-cos",
 ]
 
 [[package]]
 name = "weave-ocr"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-image-codecs",
  "ocrs",
@@ -7754,7 +7754,7 @@ dependencies = [
 
 [[package]]
 name = "weave-optimize"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-image-codecs",
  "craft-jpeg 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=e2dc681a3)",
@@ -7772,11 +7772,11 @@ dependencies = [
 
 [[package]]
 name = "weave-oracle"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "weave-organize"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hayro-syntax",
  "thiserror 2.0.21",
@@ -7787,7 +7787,7 @@ dependencies = [
 
 [[package]]
 name = "weave-preflight"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-cms 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=8503f24cb845268f47f97e829491114fe9ad1bfa)",
  "craft-xml 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
@@ -7799,7 +7799,7 @@ dependencies = [
 
 [[package]]
 name = "weave-print"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "craft-cms 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=e2dc681a3)",
  "craft-print",
@@ -7815,7 +7815,7 @@ dependencies = [
 
 [[package]]
 name = "weave-redact"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "aho-corasick",
  "craft-xml 0.1.0 (git+https://github.com/webhookstudios/craft-libs?rev=1546550b0d4b79b8156a1fefaac8b3b317a4aee0)",
@@ -7839,7 +7839,7 @@ dependencies = [
 
 [[package]]
 name = "weave-render"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "bytemuck",
  "craft-pdf",
@@ -7864,7 +7864,7 @@ dependencies = [
 
 [[package]]
 name = "weave-sign"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -7904,11 +7904,11 @@ dependencies = [
 
 [[package]]
 name = "weave-testkit"
-version = "1.0.2"
+version = "1.0.3"
 
 [[package]]
 name = "weave-xfa"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.23.1",
  "craft-image-codecs",
@@ -7922,7 +7922,7 @@ dependencies = [
 
 [[package]]
 name = "weave-xfdf"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.23.1",
  "craft-csv",

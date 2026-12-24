@@ -1,20 +1,14 @@
-# Weave 1.0.2
+# Weave 1.0.3
 
-Fixes clicks on the page. In 1.0.1, the page itself took clicks meant for the things on it.
-
-- **Edit text:** in Edit mode, clicking a paragraph opens it for typing.
-- **Fill in forms:** clicking a form field lets you type in it.
-- **Signatures and other marks:** drag one to move it, drag its corner to resize it, or click its red button to delete it.
-- **Theme button:** the palette button at the top right opens the theme menu, and the menu stays open while you try themes.
-- **Page grid:** the move buttons show arrows instead of empty boxes. The unsaved mark on a tab shows correctly too.
+- **Watermark and Background:** the opacity slider and its number now line up.
 
 ## Installing
 
 | System | File |
 | --- | --- |
-| Linux (Ubuntu 22.04 or newer) | `weave_1.0.2_amd64.deb` |
-| Windows 10 and 11 | `Weave-1.0.2-windows-x64-setup.exe` |
-| Mac | `Weave-1.0.2-macos-universal.dmg` |
+| Linux (Ubuntu 22.04 or newer) | `weave_1.0.3_amd64.deb` |
+| Windows 10 and 11 | `Weave-1.0.3-windows-x64-setup.exe` |
+| Mac | `Weave-1.0.3-macos-universal.dmg` |
 
 The Windows and Mac files aren't signed with a paid certificate. On Windows choose **More info**, then **Run anyway**. On a Mac, open the app once, then choose **Open Anyway** under System Settings › Privacy & Security.
 
