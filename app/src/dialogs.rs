@@ -681,10 +681,7 @@ fn show_watermark(
             });
             ui.horizontal(|ui| {
                 ui.label("Opacity:");
-                ui.scope(|ui| {
-                    ui.spacing_mut().interact_size.y = 16.0;
-                    ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
-                });
+                sedge_kit::slider(ui, egui::Slider::new(&mut opacity, 0.1..=1.0));
             });
             ui.horizontal(|ui| {
                 ui.label("Rotation:");
@@ -860,10 +857,7 @@ fn show_background(app: &mut WeaveApp, ctx: &egui::Context, mut color: [f32; 3],
             });
             ui.horizontal(|ui| {
                 ui.label("Opacity:");
-                ui.scope(|ui| {
-                    ui.spacing_mut().interact_size.y = 16.0;
-                    ui.add(egui::Slider::new(&mut opacity, 0.1..=1.0));
-                });
+                sedge_kit::slider(ui, egui::Slider::new(&mut opacity, 0.1..=1.0));
             });
             ui.horizontal(|ui| {
                 if sedge_kit::suggested_button(ui, "Apply").clicked() {
