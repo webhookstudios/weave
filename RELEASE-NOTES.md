@@ -1,4 +1,6 @@
-# Weave 1.0.3
+# Weave 1.0.4
+
+- **New: AppImage for Linux.** One file that runs without installing.
 
 - **Watermark and Background:** the opacity slider and its number now line up.
 
@@ -6,9 +8,9 @@
 
 | System | File |
 | --- | --- |
-| Linux (Ubuntu 22.04 or newer) | `weave_1.0.3_amd64.deb` |
-| Windows 10 and 11 | `Weave-1.0.3-windows-x64-setup.exe` |
-| Mac | `Weave-1.0.3-macos-universal.dmg` |
+| Linux (Ubuntu 22.04 or newer) | `weave_1.0.4_amd64.deb`, or `Weave-1.0.4-linux-x86_64.AppImage` |
+| Windows 10 and 11 | `Weave-1.0.4-windows-x64-setup.exe` |
+| Mac | `Weave-1.0.4-macos-universal.dmg` |
 
 The Windows and Mac files aren't signed with a paid certificate. On Windows choose **More info**, then **Run anyway**. On a Mac, open the app once, then choose **Open Anyway** under System Settings › Privacy & Security.
 
