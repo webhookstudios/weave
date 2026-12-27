@@ -68,12 +68,16 @@ jobs:
           cargo clippy -p sedge-kit -p weave --all-targets -- -D warnings
       - name: Build .deb package
         run: ./build-deb.sh
+      - name: Wrap the .deb as an AppImage
+        run: sudo apt-get install -y squashfs-tools && packaging/appimage.sh dist/*.deb dist
       - name: Self check
         run: ./target/release/weave --self-check
       - uses: actions/upload-artifact@v7
         with:
           name: weave-linux-deb
-          path: dist/weave_*.deb
+          path: |
+            dist/weave_*.deb
+            dist/*.AppImage
 
   release:
     needs: [windows, macos, linux]
